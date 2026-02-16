@@ -199,10 +199,30 @@ browser-cli get-text ".result-list"
 
 Practical rules:
 - First extraction attempt should be one full snapshot; do not start with many `get-count` probes.
+- For flight sites with stable result URLs, prefer **direct result-page navigation first** (skip homepage form interactions).
 - If `data.stats.truncated=false` and key rows/prices are already present, use it directly.
 - If `truncated=true`, content is noisy, or key fields are missing, then move to selector-based snapshot and `get-html` parsing.
 - `truncated=false` does not guarantee useful content: virtualization/lazy render can still hide key rows.
 - Prefer one clear fallback path over repeated blind retries.
+
+### Result-URL First (Flights)
+
+When route/date are already known, use result-page URLs directly before trying form operations.
+
+```bash
+# Ctrip
+browser-cli navigate "https://flights.ctrip.com/online/list/oneway-hgh-inc?depdate=2026-02-18"
+
+# Qunar
+browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=杭州&searchArrivalAirport=银川&searchDepartureTime=2026-02-18&startSearch=true"
+
+# Tongcheng (LY)
+browser-cli navigate "https://www.ly.com/flights/itinerary/oneway/HGH-INC?date=2026-02-18"
+```
+
+Practical notes:
+- Direct URLs reduce invalid clicks, popup interference, and input-method issues on homepage forms.
+- After direct navigation, still run `snapshot/get-text/get-html` checks to confirm actual list/no-data status.
 
 ### Form Automation
 
@@ -287,6 +307,7 @@ browser-cli get-html ".flight-list" --outer
 ```
 
 Practical notes:
+- Ctrip supports direct one-way result URL: `/online/list/oneway-{from}-{to}?depdate=YYYY-MM-DD`.
 - Top-level `snapshot` may show mostly header/footer even when `truncated=false`; do not assume data is complete.
 - `.flight-list` snapshot can contain mostly "订票" buttons; use `get-text`/`get-html` for actual rows.
 - If first attempt returns no rows, wait and retry (`wait --ms 2000`) because Ctrip is async-heavy.
@@ -358,11 +379,39 @@ browser-cli get-html ".m-airfly-lst" --outer
 ```
 
 Practical notes:
+- Qunar supports direct one-way result URL with query params; prefer direct open when route/date is known.
 - Always run `.m-page` snapshot before finishing; if `2` or `下一页` exists, page 2 is mandatory.
 - Re-snapshot the pager after page switch, because `e*` refs are page-local and may become stale.
 - Prefer parsing price from `aria-label="报价：xxxx元"` in row HTML.
 - Transfer routes can be detected from transfer text like `转西安` / `转北京`; direct routes usually have no transfer block.
 - Keep output structured by page (`page=1/2`) first, then merge/sort by price.
+
+### Flight Search Experience (Tongcheng / LY)
+
+For Tongcheng (`https://www.ly.com/flights/home`), direct result URLs are stable and should be preferred.
+
+```bash
+# 1) Direct navigation to one-way result page
+browser-cli navigate "https://www.ly.com/flights/itinerary/oneway/HGH-INC?date=2026-02-18"
+browser-cli wait --ms 6000
+
+# 2) First pass: full snapshot
+browser-cli snapshot --full-page --max-chars 22000
+
+# 3) Pull list container text/html
+browser-cli get-text ".dataListContainer"
+browser-cli get-html ".dataListContainer" --outer
+
+# 4) Check no-data vs list rows
+browser-cli get-count ".flight-no-data"
+browser-cli get-count ".flight-item"
+```
+
+Practical notes:
+- Tongcheng no-data state is explicit (`.flight-no-data` and text like `没有对应航班`).
+- A valid list usually appears in `.dataListContainer .flight-item` with visible `¥xxx起` price blocks.
+- For zero-result routes, verify both DOM text and embedded state data (`book1.flightLists: []`) when needed.
+- Date text in list header (for example `02月18日`) should match requested date before reporting results.
 
 ### Page Scrolling
 
