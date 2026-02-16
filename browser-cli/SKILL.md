@@ -226,6 +226,8 @@ browser-cli navigate "https://jipiao.m.jd.com/flightList"
 Practical notes:
 - Direct URLs reduce invalid clicks, popup interference, and input-method issues on homepage forms.
 - After direct navigation, still run `snapshot/get-text/get-html` checks to confirm actual list/no-data status.
+- In this workflow, **Qunar + JD are login-first sites**. If not logged in, pause extraction.
+- If login is required, ask user: `跳过该站点` or `先登录后继续` before further actions.
 - JD `/flightList` is state-dependent; if route/date does not match expectation, go back to home and click search once.
 - If redirected to `plogin.m.jd.com`, complete login first, then resume extraction.
 
@@ -384,6 +386,8 @@ browser-cli get-html ".m-airfly-lst" --outer
 ```
 
 Practical notes:
+- In this workflow, Qunar should be treated as login-required before extraction.
+- If not logged in (for example redirected to passport/login page), ask user whether to skip Qunar or login first.
 - Qunar supports direct one-way result URL with query params; prefer direct open when route/date is known.
 - Always run `.m-page` snapshot before finishing; if `2` or `下一页` exists, page 2 is mandatory.
 - Re-snapshot the pager after page switch, because `e*` refs are page-local and may become stale.
@@ -445,6 +449,8 @@ browser-cli snapshot --full-page --max-chars 26000
 ```
 
 Practical notes:
+- In this workflow, JD should be treated as login-required before extraction.
+- If redirected to login, ask user whether to skip JD or login first, then continue.
 - JD may redirect to login (`plogin.m.jd.com/login?...returnurl=...`); login first, then continue.
 - Home date picker can be unstable in automation; selecting target date on result-page top date chips is usually more reliable.
 - Verify selected date chip text (for example `02-18`) before reporting prices.
@@ -473,6 +479,7 @@ browser-cli scroll-into-view "#footer"
 | Command timeout | Increase timeout: `-t 60000` |
 | Element not found | Run `snapshot` first, use `wait --selector` |
 | Redirected to login page | Complete login manually, then continue from result page/home and rerun `snapshot` |
+| Qunar/JD not logged in | Ask user `skip` or `login first`, then continue only after user choice |
 | Rich text editor not working | Try `input-text` instead of `fill` |
 | Shadow DOM elements invisible | Use `shadow-input` command |
 | Image download fails | Check if URL is accessible, try `eval findImages` first |
