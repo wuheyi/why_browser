@@ -1,0 +1,259 @@
+---
+name: browser-cli
+description: Automate browser interactions via CLI commands including navigation, element clicking, form filling, keyboard input, scrolling, DOM snapshots, Shadow DOM input, and image downloading. Use when the user wants to control Chrome browser, automate web tasks, scrape data, fill forms, interact with rich text editors, or work with Shadow DOM elements.
+---
+
+# browser-cli
+
+Browser DOM automation CLI tool via Chrome Extension.
+
+## Architecture
+
+```
+CLI ──HTTP:19223──> Daemon Server ──WebSocket:19222──> Chrome Extension ──> Browser
+```
+
+## Quick Start
+
+```bash
+# 1. Start daemon
+browser-cli server start
+
+# 2. Verify extension connected
+browser-cli server status
+
+# 3. Navigate and interact
+browser-cli navigate https://example.com
+browser-cli snapshot
+browser-cli click e1
+```
+
+## Command Reference
+
+### Server Management
+
+| Command | Description |
+|---------|-------------|
+| `server start` | Start daemon (background) |
+| `server start -f` | Start foreground (debug) |
+| `server stop` | Stop daemon |
+| `server status` | Check status |
+| `server restart` | Restart daemon |
+
+### Navigation
+
+| Command | Description |
+|---------|-------------|
+| `navigate <url>` | Go to URL |
+| `back` / `forward` | History navigation |
+| `reload` | Refresh page |
+| `wait --ms <n>` | Wait milliseconds |
+| `wait --text <t>` | Wait for text |
+| `wait --selector <s>` | Wait for element |
+
+### Tabs
+
+| Command | Description |
+|---------|-------------|
+| `tabs` | List all tabs |
+| `tab <index>` | Switch to tab (0-based) |
+| `new-tab [url]` | Open new tab |
+| `close-tab [index]` | Close tab |
+
+### DOM Snapshot
+
+| Command | Description |
+|---------|-------------|
+| `snapshot` | Capture DOM with element refs |
+| `snapshot --no-interactive` | Include non-interactive nodes |
+| `snapshot --no-compact` | Keep structural branches |
+| `snapshot --depth <n>` | Limit snapshot depth (default: 6) |
+| `snapshot --selector <css>` | Scope snapshot to CSS selector |
+| `snapshot --max-refs <n>` | Limit refs (default: 80) |
+| `snapshot --max-chars <n>` | Limit snapshot chars (default: 12000) |
+| `snapshot --cursor` | Include cursor-interactive elements |
+| `snapshot --full-page` | Include offscreen nodes |
+
+### Element Interaction
+
+| Command | Description |
+|---------|-------------|
+| `click <ref>` | Click element |
+| `dblclick <ref>` | Double-click |
+| `hover <ref>` | Hover over element |
+| `focus <ref>` | Focus element |
+| `fill <ref> <text>` | Clear and fill input |
+| `type <ref> <text>` | Append text to element |
+| `select <ref> <value>` | Select dropdown option |
+| `check <ref>` | Check checkbox |
+| `uncheck <ref>` | Uncheck checkbox |
+| `drag <src> <tgt>` | Drag and drop |
+| `upload <ref>` | Trigger file upload |
+
+### Advanced Text Input
+
+For rich text editors, Shadow DOM elements, and contentEditable areas where standard `fill`/`type` commands don't work.
+
+| Command | Description |
+|---------|-------------|
+| `input-text <ref> <text>` | **Keyboard simulation input** for rich text editors |
+| `input-text <ref> <text> --clear` | Clear existing content before input |
+| `input-text <ref> <text> --delay <ms>` | Character delay (default: 10ms) |
+| `shadow-input <text>` | **Shadow DOM input** (Gemini, Notion, etc.) |
+| `shadow-input <text> --submit` | Input and press Enter to submit |
+| `shadow-input <text> --clear` | Clear before input |
+| `shadow-input <text> --selector <s>` | Custom CSS selector in Shadow DOM |
+| `shadow-input <text> --submit-mode <mode>` | Submit mode: `auto`, `enter`, `ctrl-enter` |
+| `shadow-input <text> --retry <n>` | Retry input target lookup (default: 2) |
+
+**When to use which command:**
+- `fill` / `type`: Standard input fields (`<input>`, `<textarea>`)
+- `input-text`: Rich text editors with `contentEditable` (Xiaohongshu, Notion visible editors)
+- `shadow-input`: Elements inside Shadow DOM where `snapshot` can't see (Gemini, Google Apps)
+
+### Keyboard
+
+| Command | Description |
+|---------|-------------|
+| `press <key>` | Press key (e.g., `Enter`, `Control+a`) |
+| `keydown <key>` | Hold key down |
+| `keyup <key>` | Release key |
+
+### Scrolling
+
+| Command | Description |
+|---------|-------------|
+| `scroll <dir>` | Scroll (up/down/left/right) |
+| `scroll <dir> --amount <px>` | Scroll specific pixels |
+| `scroll-into-view <ref>` | Scroll element into view |
+
+### Information
+
+| Command | Description |
+|---------|-------------|
+| `get-title` | Page title |
+| `get-url` | Current URL |
+| `get-text <ref>` | Element text |
+| `get-value <ref>` | Input value |
+| `get-html <ref>` | Inner HTML |
+| `get-html <ref> --outer` | Outer HTML |
+| `get-attr <ref> <attr>` | Attribute value |
+| `get-count <selector>` | Count matching elements |
+| `get-box <ref>` | Bounding box |
+| `is-visible <ref>` | Check visibility |
+
+### Eval Scripts (Predefined Actions)
+
+Execute predefined scripts for common tasks (limited by CSP, no arbitrary code execution).
+
+| Action | Description |
+|--------|-------------|
+| `eval findImages` | Find all images on page with dimensions |
+| `eval downloadLargestImage` | Download the largest image on page |
+| `eval downloadImage:<url>` | Download specific image by URL |
+
+### Image Download
+
+| Command | Description |
+|---------|-------------|
+| `download-image --url <url>` | Download image by URL |
+| `download-image --largest` | Download largest image on page |
+| `download-image --filename <name>` | Specify download filename |
+
+## Element Reference (`<ref>`)
+
+Two formats supported:
+
+1. **Snapshot refs**: `e1`, `e2`, `e3` (from `snapshot` output)
+   Also supports `@e1` format.
+2. **CSS selectors**: `#id`, `.class`, `input[name="email"]`
+
+## Output Format
+
+All commands output JSON:
+
+```json
+{"success": true, "data": {...}}
+{"success": false, "error": "..."}
+```
+
+## Common Workflows
+
+### Form Automation
+
+```bash
+browser-cli navigate https://example.com/form
+browser-cli wait --selector "#email"
+browser-cli fill "#email" "user@example.com"
+browser-cli fill "#password" "secret123"
+browser-cli click "#submit"
+```
+
+### Rich Text Editor Input (Xiaohongshu, Notion visible editors)
+
+```bash
+# Use input-text for contentEditable rich text editors
+browser-cli navigate https://editor.example.com
+browser-cli snapshot
+browser-cli click e5                         # Click to focus editor area
+browser-cli input-text e5 "Hello World"      # Type with keyboard simulation
+browser-cli input-text e5 "New content" --clear  # Clear and type
+```
+
+### Shadow DOM Input (Gemini, Google Apps, sites using Web Components)
+
+```bash
+# Use shadow-input when snapshot can't see elements (Shadow DOM encapsulation)
+browser-cli navigate https://gemini.google.com
+browser-cli shadow-input "画一只可爱的猫" --submit    # Type and press Enter
+browser-cli shadow-input "Hello" --clear --submit    # Clear, type, and submit
+browser-cli shadow-input "text" --selector "textarea"  # Custom selector
+browser-cli shadow-input "message" --submit --submit-mode auto --retry 3
+```
+
+### Image Extraction & Download
+
+```bash
+# Find all images on page
+browser-cli eval findImages
+
+# Download the largest image
+browser-cli eval downloadLargestImage
+
+# Download specific image
+browser-cli eval "downloadImage:https://example.com/image.jpg"
+```
+
+### Data Extraction
+
+```bash
+browser-cli snapshot > page.json
+browser-cli get-text ".product-title"
+browser-cli get-attr ".product-image" "src"
+browser-cli get-count "a[href]"
+```
+
+### Page Scrolling
+
+```bash
+browser-cli scroll down --amount 2000
+browser-cli scroll-into-view "#footer"
+```
+
+## Global Options
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `-t, --timeout <ms>` | Command timeout | 30000 |
+
+## Troubleshooting
+
+| Issue | Solution |
+|-------|----------|
+| Daemon won't start | Check ports 19222/19223: `lsof -i :19222` |
+| Extension not connected | Reload extension, check status |
+| Command timeout | Increase timeout: `-t 60000` |
+| Element not found | Run `snapshot` first, use `wait --selector` |
+| Rich text editor not working | Try `input-text` instead of `fill` |
+| Shadow DOM elements invisible | Use `shadow-input` command |
+| Image download fails | Check if URL is accessible, try `eval findImages` first |
