@@ -233,6 +233,33 @@ browser-cli get-attr ".product-image" "src"
 browser-cli get-count "a[href]"
 ```
 
+### Flight Search Experience (Ctrip)
+
+For Ctrip flight result pages, prefer **container-scoped extraction** over full-page snapshots.
+
+```bash
+# 1) Navigate and wait for async render
+browser-cli navigate "https://flights.ctrip.com/online/list/oneway-wnz-inc?depdate=2026-02-18"
+browser-cli wait --ms 5000
+
+# 2) Identify result container candidates
+browser-cli get-count ".flight-list"
+browser-cli get-count ".list-container"
+browser-cli get-count ".flight-item"
+
+# 3) Capture focused snapshot with bounded size
+browser-cli snapshot --selector ".flight-list" --max-chars 5000
+
+# 4) Pull HTML for robust parsing (price should come from structured fields)
+browser-cli get-html ".flight-list"
+```
+
+Practical notes:
+- If top-level `snapshot` is mostly navigation/footer, use `--selector` immediately.
+- If first attempt returns no rows, wait and retry (`wait --ms 2000`) because Ctrip is async-heavy.
+- Do not trust animated visual digits from plain text as final price.
+  Prefer price fields in HTML (e.g., `data-price`, JSON price fields, or explicit `¥1234` in row HTML).
+
 ### Page Scrolling
 
 ```bash
