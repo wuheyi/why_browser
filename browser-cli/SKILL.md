@@ -201,6 +201,7 @@ Practical rules:
 - First extraction attempt should be one full snapshot; do not start with many `get-count` probes.
 - If `data.stats.truncated=false` and key rows/prices are already present, use it directly.
 - If `truncated=true`, content is noisy, or key fields are missing, then move to selector-based snapshot and `get-html` parsing.
+- `truncated=false` does not guarantee useful content: virtualization/lazy render can still hide key rows.
 - Prefer one clear fallback path over repeated blind retries.
 
 ### Form Automation
@@ -259,7 +260,7 @@ browser-cli get-count "a[href]"
 
 ### Flight Search Experience (Ctrip)
 
-For Ctrip flight result pages, prefer **container-scoped extraction** over full-page snapshots.
+For Ctrip flight result pages, prefer **snapshot-first + lazy-load completion + container parsing**.
 
 ```bash
 # 1) Navigate and wait for async render
@@ -269,22 +270,34 @@ browser-cli wait --ms 5000
 # 2) First pass: full snapshot
 browser-cli snapshot --full-page --max-chars 20000
 
-# 3) If full snapshot is too noisy/truncated, identify result container candidates
+# 3) If key rows/prices are missing, switch to list container
 browser-cli get-count ".flight-list"
-browser-cli get-count ".list-container"
+browser-cli get-text ".flight-list"
+browser-cli get-html ".flight-list" --outer
+
+# 4) Trigger lazy loading (repeat scroll+count until count is stable)
+browser-cli get-count ".flight-item"
+browser-cli scroll down --amount 3000
+browser-cli wait --ms 2000
 browser-cli get-count ".flight-item"
 
-# 4) Capture focused snapshot with bounded size
-browser-cli snapshot --selector ".flight-list" --max-chars 5000
-
-# 5) Pull HTML for robust parsing (price should come from structured fields)
-browser-cli get-html ".flight-list"
+# 5) Export after final load state
+browser-cli get-text ".flight-list"
+browser-cli get-html ".flight-list" --outer
 ```
 
 Practical notes:
-- If top-level `snapshot` is mostly navigation/footer, use `--selector` immediately.
+- Top-level `snapshot` may show mostly header/footer even when `truncated=false`; do not assume data is complete.
+- `.flight-list` snapshot can contain mostly "订票" buttons; use `get-text`/`get-html` for actual rows.
 - If first attempt returns no rows, wait and retry (`wait --ms 2000`) because Ctrip is async-heavy.
-- Do not trust animated visual digits from plain text as final price.
+- `get-count ".flight-item"` is a load-progress signal, not final truth (may include hidden/expanded rows).
+- Prefer final row count from exported HTML (`<div class=\"flight-item domestic\">` count) or `get-text` "订票" count.
+- Parse price from structured HTML fields like `<dfn>¥</dfn>123`; avoid relying only on visual animated digits.
+- A practical route-type heuristic:
+  - `arrow-transfer` / `transfer-duration` => 中转
+  - contains `经停` => 经停
+  - contains `通程` => 通程
+  - otherwise => 直飞
 
 ### Flight Search Experience (Fliggy)
 
