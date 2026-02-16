@@ -354,6 +354,168 @@ async function getInteractiveElements(params) {
 }
 
 /**
+ * 解析点击目标并返回中心坐标（用于可信点击）
+ */
+async function resolveClickTarget(tabId, params) {
+  const ref = params.ref || '';
+  const index = params.index ?? -1;
+  const selector = params.selector || '';
+  const x = params.x ?? -1;
+  const y = params.y ?? -1;
+
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (refId, idx, sel, coordX, coordY, clickIdAttr) => {
+        function querySelectorDeep(root, query) {
+          if (!query) return null;
+          let found = null;
+          try {
+            found = root.querySelector(query);
+          } catch {
+            return null;
+          }
+          if (found) return found;
+          const all = root.querySelectorAll('*');
+          for (const el of all) {
+            if (el.shadowRoot) {
+              found = querySelectorDeep(el.shadowRoot, query);
+              if (found) return found;
+            }
+          }
+          return null;
+        }
+
+        function findByRef(root, targetRef) {
+          if (!targetRef) return null;
+          const direct = root.querySelector(`[data-da-ref="${targetRef}"]`);
+          if (direct) return direct;
+          const all = root.querySelectorAll('*');
+          for (const el of all) {
+            if (el.shadowRoot) {
+              const found = findByRef(el.shadowRoot, targetRef);
+              if (found) return found;
+            }
+          }
+          return null;
+        }
+
+        function findByIndex(root, targetIndex) {
+          if (targetIndex < 0) return null;
+          const direct = root.querySelector(`[${clickIdAttr}="${targetIndex}"]`);
+          if (direct) return direct;
+          const all = root.querySelectorAll('*');
+          for (const el of all) {
+            if (el.shadowRoot) {
+              const found = findByIndex(el.shadowRoot, targetIndex);
+              if (found) return found;
+            }
+          }
+          return null;
+        }
+
+        function resolveTarget() {
+          if (refId && refId.length > 0) {
+            const normalizedRef = refId.startsWith('@') ? refId.slice(1) : refId;
+            return findByRef(document, normalizedRef);
+          }
+          if (sel && sel.length > 0) {
+            return querySelectorDeep(document, sel);
+          }
+          if (idx >= 0) {
+            return findByIndex(document, idx);
+          }
+          if (coordX >= 0 && coordY >= 0) {
+            return document.elementFromPoint(coordX, coordY);
+          }
+          return null;
+        }
+
+        const element = resolveTarget();
+        if (!element || !(element instanceof HTMLElement)) {
+          return { success: false, error: 'Element not found' };
+        }
+
+        element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'auto' });
+        try {
+          element.focus({ preventScroll: true });
+        } catch {
+          element.focus();
+        }
+
+        const rect = element.getBoundingClientRect();
+        if (!rect || (rect.width === 0 && rect.height === 0)) {
+          return { success: false, error: 'Element has no visible bounding box' };
+        }
+
+        return {
+          success: true,
+          x: Math.round(rect.left + rect.width / 2),
+          y: Math.round(rect.top + rect.height / 2),
+          tag: element.tagName.toLowerCase(),
+          text: (element.innerText || element.value || '').slice(0, 50)
+        };
+      },
+      args: [ref, index, selector, x, y, CLICK_ID_ATTR]
+    });
+
+    return results[0]?.result || { success: false, error: 'Script execution failed' };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * 使用 Chrome DevTools 协议发送可信鼠标点击
+ */
+async function performTrustedClick(tabId, x, y) {
+  const target = { tabId };
+  const protocolVersion = '1.3';
+
+  try {
+    await chrome.debugger.attach(target, protocolVersion);
+  } catch (error) {
+    return { success: false, error: `Attach debugger failed: ${error.message}` };
+  }
+
+  try {
+    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x,
+      y,
+      button: 'none',
+      buttons: 0
+    });
+    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x,
+      y,
+      button: 'left',
+      buttons: 1,
+      clickCount: 1
+    });
+    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x,
+      y,
+      button: 'left',
+      buttons: 0,
+      clickCount: 1
+    });
+
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: `Trusted click failed: ${error.message}` };
+  } finally {
+    try {
+      await chrome.debugger.detach(target);
+    } catch {
+      // 忽略 detach 异常，避免覆盖业务结果
+    }
+  }
+}
+
+/**
  * 点击元素（参考 InfiniSynapse 的三种定位策略 + 视觉反馈）
  */
 async function clickElement(params) {
@@ -370,6 +532,20 @@ async function clickElement(params) {
   const x = params.x ?? -1;
   const y = params.y ?? -1;
   const showEffect = params.showEffect !== false;
+
+  // 优先尝试可信点击（可触发更多站点的真实交互）
+  const targetInfo = await resolveClickTarget(tab.id, { ref, index, selector, x, y });
+  if (targetInfo.success && chrome.debugger) {
+    const trustedResult = await performTrustedClick(tab.id, targetInfo.x, targetInfo.y);
+    if (trustedResult.success) {
+      return {
+        success: true,
+        tag: targetInfo.tag,
+        text: targetInfo.text,
+        method: 'trusted'
+      };
+    }
+  }
   
   try {
     const results = await chrome.scripting.executeScript({
@@ -482,29 +658,82 @@ async function clickElement(params) {
           return { success: false, error: 'Element not found' };
         }
         
-        // 滚动到视图中心
-        element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+        function dispatchPointerEvent(type, init) {
+          if (typeof PointerEvent !== 'function') return;
+          element.dispatchEvent(new PointerEvent(type, init));
+        }
+
+        function dispatchMouseEvent(type, init) {
+          element.dispatchEvent(new MouseEvent(type, init));
+        }
+
+        // 滚动到视图中心（避免 smooth 导致时序不稳定）
+        element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'auto' });
         
         // 等待滚动完成后执行点击
         return new Promise(resolve => {
           setTimeout(() => {
+            const rect = element.getBoundingClientRect();
+            const clientX = Math.round(rect.left + rect.width / 2);
+            const clientY = Math.round(rect.top + rect.height / 2);
+
+            const hoverInit = {
+              bubbles: true,
+              cancelable: true,
+              view: window,
+              clientX,
+              clientY
+            };
+            const pressInit = {
+              ...hoverInit,
+              button: 0,
+              buttons: 1
+            };
+            const releaseInit = {
+              ...hoverInit,
+              button: 0,
+              buttons: 0
+            };
+
             // 显示点击效果
             showRippleEffect(element);
+
+            // 先聚焦，确保键盘/表单状态一致
+            try {
+              element.focus({ preventScroll: true });
+            } catch {
+              element.focus();
+            }
+
+            // 完整鼠标事件链，提升对 SPA 框架兼容性
+            dispatchPointerEvent('pointerover', { ...hoverInit, pointerId: 1, pointerType: 'mouse', isPrimary: true });
+            dispatchMouseEvent('mouseover', hoverInit);
+            dispatchPointerEvent('pointermove', { ...hoverInit, pointerId: 1, pointerType: 'mouse', isPrimary: true });
+            dispatchMouseEvent('mousemove', hoverInit);
+            dispatchPointerEvent('pointerdown', { ...pressInit, pointerId: 1, pointerType: 'mouse', isPrimary: true });
+            dispatchMouseEvent('mousedown', pressInit);
+            dispatchPointerEvent('pointerup', { ...releaseInit, pointerId: 1, pointerType: 'mouse', isPrimary: true });
+            dispatchMouseEvent('mouseup', releaseInit);
+
+            let nativeClicked = false;
+            if (typeof element.click === 'function') {
+              try {
+                element.click();
+                nativeClicked = true;
+              } catch {
+                nativeClicked = false;
+              }
+            }
+            if (!nativeClicked) {
+              dispatchMouseEvent('click', releaseInit);
+            }
             
-            // 聚焦元素
-            element.focus();
-            
-            // 触发点击事件
-            element.dispatchEvent(new MouseEvent('click', {
-              bubbles: true, cancelable: true, view: window
-            }));
-            
-            resolve({ 
-              success: true, 
+            resolve({
+              success: true,
               tag: element.tagName.toLowerCase(),
               text: (element.innerText || element.value || '').slice(0, 50)
             });
-          }, 300);
+          }, 180);
         });
       },
       args: [ref, index, selector, x, y, CLICK_ID_ATTR, showEffect]

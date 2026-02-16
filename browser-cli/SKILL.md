@@ -179,6 +179,30 @@ All commands output JSON:
 
 ## Common Workflows
 
+### Snapshot-First Extraction (Default)
+
+For scraping tasks, default to a **single full snapshot first** to avoid too many low-value retries.
+
+```bash
+# 1) First pass: capture as much as possible in one shot
+browser-cli snapshot --full-page --max-chars 20000 > snap.json
+
+# 2) Check whether this snapshot is already usable
+jq '.data.stats' snap.json
+jq -r '.data.snapshot' snap.json
+
+# 3) Only if too long/noisy/truncated, switch to scoped extraction
+browser-cli snapshot --selector ".result-list" --full-page --max-chars 12000
+browser-cli get-html ".result-list" --outer
+browser-cli get-text ".result-list"
+```
+
+Practical rules:
+- First extraction attempt should be one full snapshot; do not start with many `get-count` probes.
+- If `data.stats.truncated=false` and key rows/prices are already present, use it directly.
+- If `truncated=true`, content is noisy, or key fields are missing, then move to selector-based snapshot and `get-html` parsing.
+- Prefer one clear fallback path over repeated blind retries.
+
 ### Form Automation
 
 ```bash
@@ -242,15 +266,18 @@ For Ctrip flight result pages, prefer **container-scoped extraction** over full-
 browser-cli navigate "https://flights.ctrip.com/online/list/oneway-wnz-inc?depdate=2026-02-18"
 browser-cli wait --ms 5000
 
-# 2) Identify result container candidates
+# 2) First pass: full snapshot
+browser-cli snapshot --full-page --max-chars 20000
+
+# 3) If full snapshot is too noisy/truncated, identify result container candidates
 browser-cli get-count ".flight-list"
 browser-cli get-count ".list-container"
 browser-cli get-count ".flight-item"
 
-# 3) Capture focused snapshot with bounded size
+# 4) Capture focused snapshot with bounded size
 browser-cli snapshot --selector ".flight-list" --max-chars 5000
 
-# 4) Pull HTML for robust parsing (price should come from structured fields)
+# 5) Pull HTML for robust parsing (price should come from structured fields)
 browser-cli get-html ".flight-list"
 ```
 
@@ -258,7 +285,71 @@ Practical notes:
 - If top-level `snapshot` is mostly navigation/footer, use `--selector` immediately.
 - If first attempt returns no rows, wait and retry (`wait --ms 2000`) because Ctrip is async-heavy.
 - Do not trust animated visual digits from plain text as final price.
-  Prefer price fields in HTML (e.g., `data-price`, JSON price fields, or explicit `¥1234` in row HTML).
+
+### Flight Search Experience (Fliggy)
+
+For Fliggy (`https://www.fliggy.com/?tab=flight&_er_static=true`), use **staged extraction** because the page is SPA-style and often renders asynchronously.
+
+```bash
+# 1) Navigate and give first paint time
+browser-cli navigate "https://www.fliggy.com/?tab=flight&_er_static=true"
+browser-cli wait --ms 4000
+
+# 2) First pass: full snapshot
+browser-cli snapshot --full-page --max-chars 20000
+
+# 3) If full snapshot is too long/noisy, switch to scoped snapshot
+browser-cli get-count ".m-airfly-lst"
+browser-cli snapshot --selector ".m-airfly-lst" --full-page --max-chars 8000
+
+# 4) Pull stable text/html for parsing
+browser-cli get-text ".m-airfly-lst"
+browser-cli get-html ".m-airfly-lst"
+```
+
+Practical notes:
+- Prefer container-scoped snapshots on Fliggy result pages to avoid noisy header/footer refs.
+- If selector count is `0`, retry after `wait --ms 2000` and run `snapshot` again to rediscover updated refs.
+- For automated parsing, extract flight rows from scoped HTML rather than relying only on visual text.
+- If a visible button click does not trigger SPA behavior, reload the Chrome extension after updates so the latest full mouse-event click strategy is active.
+- Prefer price fields in HTML (e.g., `data-price`, JSON price fields, or explicit `¥1234` in row HTML).
+- Newer extension builds use trusted click first; if trusted click is unavailable (for example debugger is occupied), rerun after closing DevTools and retry.
+
+### Flight Search Experience (Qunar)
+
+For Qunar (`https://flight.qunar.com/`), treat result extraction as a **paginated task** and always verify whether page 2+ exists.
+
+```bash
+# 1) Navigate to result page and wait for list render
+browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=杭州&searchArrivalAirport=银川&searchDepartureTime=2026-02-18&startSearch=true"
+browser-cli wait --ms 3000
+
+# 2) First pass: full snapshot
+browser-cli snapshot --full-page --max-chars 20000
+
+# 3) Verify list and row counts on current page (fallback path)
+browser-cli get-count ".m-airfly-lst"
+browser-cli get-count ".b-airfly"
+
+# 4) Check pagination area before concluding
+browser-cli snapshot --selector ".m-page" --no-interactive --no-compact
+
+# 5) Export page 1 list HTML
+browser-cli get-html ".m-airfly-lst" --outer
+
+# 6) If ".m-page" has link "2" / "下一页", click to page 2 and export again
+browser-cli click e0
+browser-cli wait --ms 1800
+browser-cli get-count ".b-airfly"
+browser-cli get-html ".m-airfly-lst" --outer
+```
+
+Practical notes:
+- Always run `.m-page` snapshot before finishing; if `2` or `下一页` exists, page 2 is mandatory.
+- Re-snapshot the pager after page switch, because `e*` refs are page-local and may become stale.
+- Prefer parsing price from `aria-label="报价：xxxx元"` in row HTML.
+- Transfer routes can be detected from transfer text like `转西安` / `转北京`; direct routes usually have no transfer block.
+- Keep output structured by page (`page=1/2`) first, then merge/sort by price.
 
 ### Page Scrolling
 
