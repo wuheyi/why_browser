@@ -218,11 +218,16 @@ browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepart
 
 # Tongcheng (LY)
 browser-cli navigate "https://www.ly.com/flights/itinerary/oneway/HGH-INC?date=2026-02-18"
+
+# JD (stateful result page, usually entered after click-search)
+browser-cli navigate "https://jipiao.m.jd.com/flightList"
 ```
 
 Practical notes:
 - Direct URLs reduce invalid clicks, popup interference, and input-method issues on homepage forms.
 - After direct navigation, still run `snapshot/get-text/get-html` checks to confirm actual list/no-data status.
+- JD `/flightList` is state-dependent; if route/date does not match expectation, go back to home and click search once.
+- If redirected to `plogin.m.jd.com`, complete login first, then resume extraction.
 
 ### Form Automation
 
@@ -413,6 +418,39 @@ Practical notes:
 - For zero-result routes, verify both DOM text and embedded state data (`book1.flightLists: []`) when needed.
 - Date text in list header (for example `02月18日`) should match requested date before reporting results.
 
+### Flight Search Experience (JD / 京东机票)
+
+For JD flight (`https://jipiao.m.jd.com/`), use **home setup + result-page date switch**.
+
+```bash
+# 1) Open home and wait render
+browser-cli navigate "https://jipiao.m.jd.com/"
+browser-cli wait --ms 6000
+browser-cli snapshot --full-page --max-chars 24000
+
+# 2) Set route on home (from/to) and search
+browser-cli click e2            # from city
+browser-cli click e4            # to city
+browser-cli click e10           # search button
+browser-cli wait --ms 7000
+
+# 3) Confirm result page
+browser-cli get-url             # expected: .../flightList
+browser-cli snapshot --full-page --max-chars 26000
+
+# 4) Switch date from top date chips (more stable than home date popup)
+browser-cli click e2            # example chip containing target date (e.g. 02-18)
+browser-cli wait --ms 5000
+browser-cli snapshot --full-page --max-chars 26000
+```
+
+Practical notes:
+- JD may redirect to login (`plogin.m.jd.com/login?...returnurl=...`); login first, then continue.
+- Home date picker can be unstable in automation; selecting target date on result-page top date chips is usually more reliable.
+- Verify selected date chip text (for example `02-18`) before reporting prices.
+- Flight row text often includes two prices like `¥460 ¥429 已省31`; use the latter as current displayed adult price.
+- Labels like `含共享` indicate codeshare flights; keep this flag in structured output when needed.
+
 ### Page Scrolling
 
 ```bash
@@ -434,6 +472,7 @@ browser-cli scroll-into-view "#footer"
 | Extension not connected | Reload extension, check status |
 | Command timeout | Increase timeout: `-t 60000` |
 | Element not found | Run `snapshot` first, use `wait --selector` |
+| Redirected to login page | Complete login manually, then continue from result page/home and rerun `snapshot` |
 | Rich text editor not working | Try `input-text` instead of `fill` |
 | Shadow DOM elements invisible | Use `shadow-input` command |
 | Image download fails | Check if URL is accessible, try `eval findImages` first |
