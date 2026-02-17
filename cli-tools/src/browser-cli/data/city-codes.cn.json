@@ -1,0 +1,2531 @@
+{
+  "version": "2026-02-17",
+  "source": "https://raw.githubusercontent.com/mwgg/Airports/master/airports.json",
+  "scope": "country=CN, iata=3 chars",
+  "total_records": 237,
+  "records": [
+    {
+      "iata": "AAT",
+      "city_zh": "阿勒泰",
+      "city_en": "Altay",
+      "airport_en": "Altay Air Base",
+      "aliases": [
+        "aat",
+        "altay",
+        "阿勒泰"
+      ]
+    },
+    {
+      "iata": "ACF",
+      "city_zh": "",
+      "city_en": "Aral",
+      "airport_en": "Aral Talim Airport",
+      "aliases": [
+        "acf",
+        "aral"
+      ]
+    },
+    {
+      "iata": "ACX",
+      "city_zh": "兴义",
+      "city_en": "Xingyi",
+      "airport_en": "Xingyi Airport",
+      "aliases": [
+        "acx",
+        "xingyi",
+        "兴义"
+      ]
+    },
+    {
+      "iata": "AEB",
+      "city_zh": "百色",
+      "city_en": "Baise",
+      "airport_en": "Tian Yang Air Base",
+      "aliases": [
+        "aeb",
+        "baise",
+        "百色"
+      ]
+    },
+    {
+      "iata": "AHJ",
+      "city_zh": "",
+      "city_en": "Hongyuan",
+      "airport_en": "Ngawa Hongyuan Airport",
+      "aliases": [
+        "ahj",
+        "hongyuan"
+      ]
+    },
+    {
+      "iata": "AKA",
+      "city_zh": "安康",
+      "city_en": "Ankang",
+      "airport_en": "Ankang Airport",
+      "aliases": [
+        "aka",
+        "ankang",
+        "安康"
+      ]
+    },
+    {
+      "iata": "AKU",
+      "city_zh": "阿克苏",
+      "city_en": "Aksu",
+      "airport_en": "Aksu Airport",
+      "aliases": [
+        "aku",
+        "aksu",
+        "阿克苏"
+      ]
+    },
+    {
+      "iata": "AOG",
+      "city_zh": "鞍山",
+      "city_en": "Anshan",
+      "airport_en": "Anshan Air Base",
+      "aliases": [
+        "aog",
+        "anshan",
+        "鞍山"
+      ]
+    },
+    {
+      "iata": "APJ",
+      "city_zh": "",
+      "city_en": "Burang",
+      "airport_en": "Ali Pulan Airport",
+      "aliases": [
+        "apj",
+        "burang"
+      ]
+    },
+    {
+      "iata": "AQG",
+      "city_zh": "安庆",
+      "city_en": "Anqing",
+      "airport_en": "Anqing Airport",
+      "aliases": [
+        "aqg",
+        "anqing",
+        "安庆"
+      ]
+    },
+    {
+      "iata": "AVA",
+      "city_zh": "安顺",
+      "city_en": "Anshun",
+      "airport_en": "Anshun Huangguoshu Airport",
+      "aliases": [
+        "ava",
+        "anshun",
+        "安顺"
+      ]
+    },
+    {
+      "iata": "AXF",
+      "city_zh": "阿拉善左旗",
+      "city_en": "Bayanhot",
+      "airport_en": "Alxa Left Banner Bayanhot Airport",
+      "aliases": [
+        "axf",
+        "bayanhot",
+        "阿拉善左旗"
+      ]
+    },
+    {
+      "iata": "AYN",
+      "city_zh": "安阳",
+      "city_en": "Anyang",
+      "airport_en": "Anyang Airport",
+      "aliases": [
+        "ayn",
+        "anyang",
+        "安阳"
+      ]
+    },
+    {
+      "iata": "BAR",
+      "city_zh": "",
+      "city_en": "Qionghai",
+      "airport_en": "Qionghai Boao Airport",
+      "aliases": [
+        "bar",
+        "qionghai"
+      ]
+    },
+    {
+      "iata": "BAV",
+      "city_zh": "包头",
+      "city_en": "Baotou",
+      "airport_en": "Baotou Airport",
+      "aliases": [
+        "bav",
+        "baotou",
+        "包头"
+      ]
+    },
+    {
+      "iata": "BFJ",
+      "city_zh": "毕节",
+      "city_en": "Bijie",
+      "airport_en": "Bijie Feixiong Airport",
+      "aliases": [
+        "bfj",
+        "bijie",
+        "毕节"
+      ]
+    },
+    {
+      "iata": "BFU",
+      "city_zh": "",
+      "city_en": "Bengbu",
+      "airport_en": "Bengbu Airport",
+      "aliases": [
+        "bfu",
+        "bengbu"
+      ]
+    },
+    {
+      "iata": "BHY",
+      "city_zh": "北海",
+      "city_en": "Beihai",
+      "airport_en": "Beihai Airport",
+      "aliases": [
+        "bhy",
+        "beihai",
+        "北海"
+      ]
+    },
+    {
+      "iata": "BJS",
+      "city_zh": "北京",
+      "city_en": "Beijing",
+      "airport_en": "Beijing Metropolitan Area",
+      "aliases": [
+        "北京",
+        "beijing",
+        "bjs"
+      ]
+    },
+    {
+      "iata": "BPL",
+      "city_zh": "",
+      "city_en": "Bole",
+      "airport_en": "Alashankou Bole (Bortala) airport",
+      "aliases": [
+        "bpl",
+        "bole"
+      ]
+    },
+    {
+      "iata": "BPX",
+      "city_zh": "昌都邦达",
+      "city_en": "Bangda",
+      "airport_en": "Qamdo Bangda Airport",
+      "aliases": [
+        "bpx",
+        "bangda",
+        "昌都邦达"
+      ]
+    },
+    {
+      "iata": "BSD",
+      "city_zh": "保山",
+      "city_en": "",
+      "airport_en": "Baoshan Yunduan Airport",
+      "aliases": [
+        "bsd",
+        "保山"
+      ]
+    },
+    {
+      "iata": "BZX",
+      "city_zh": "",
+      "city_en": "Bazhong",
+      "airport_en": "Bazhong Enyang Airport",
+      "aliases": [
+        "bzx",
+        "bazhong"
+      ]
+    },
+    {
+      "iata": "CAN",
+      "city_zh": "广州",
+      "city_en": "Guangzhou",
+      "airport_en": "Guangzhou Baiyun International Airport",
+      "aliases": [
+        "can",
+        "guangzhou",
+        "广州"
+      ]
+    },
+    {
+      "iata": "CDE",
+      "city_zh": "承德",
+      "city_en": "Chengde",
+      "airport_en": "Chengde Puning Airport",
+      "aliases": [
+        "cde",
+        "chengde",
+        "承德"
+      ]
+    },
+    {
+      "iata": "CGD",
+      "city_zh": "常德",
+      "city_en": "Changde",
+      "airport_en": "Changde Airport",
+      "aliases": [
+        "cgd",
+        "changde",
+        "常德"
+      ]
+    },
+    {
+      "iata": "CGO",
+      "city_zh": "郑州",
+      "city_en": "Zhengzhou",
+      "airport_en": "Xinzheng Airport",
+      "aliases": [
+        "cgo",
+        "zhengzhou",
+        "郑州"
+      ]
+    },
+    {
+      "iata": "CGQ",
+      "city_zh": "",
+      "city_en": "Changchun",
+      "airport_en": "Longjia Airport",
+      "aliases": [
+        "cgq",
+        "changchun"
+      ]
+    },
+    {
+      "iata": "CHG",
+      "city_zh": "朝阳",
+      "city_en": "Chaoyang",
+      "airport_en": "Chaoyang Airport",
+      "aliases": [
+        "chg",
+        "chaoyang",
+        "朝阳"
+      ]
+    },
+    {
+      "iata": "CIF",
+      "city_zh": "赤峰",
+      "city_en": "Chifeng",
+      "airport_en": "Chifeng Airport",
+      "aliases": [
+        "cif",
+        "chifeng",
+        "赤峰"
+      ]
+    },
+    {
+      "iata": "CIH",
+      "city_zh": "",
+      "city_en": "Changzhi",
+      "airport_en": "Changzhi Airport",
+      "aliases": [
+        "cih",
+        "changzhi"
+      ]
+    },
+    {
+      "iata": "CKG",
+      "city_zh": "重庆",
+      "city_en": "Chongqing",
+      "airport_en": "Chongqing Jiangbei International Airport",
+      "aliases": [
+        "ckg",
+        "chongqing",
+        "重庆"
+      ]
+    },
+    {
+      "iata": "CNI",
+      "city_zh": "长海",
+      "city_en": "Changhai",
+      "airport_en": "Changhai Airport",
+      "aliases": [
+        "cni",
+        "changhai",
+        "长海"
+      ]
+    },
+    {
+      "iata": "CQW",
+      "city_zh": "",
+      "city_en": "Wulong",
+      "airport_en": "Wulong Chongqing Xiannvshan Airport",
+      "aliases": [
+        "cqw",
+        "wulong"
+      ]
+    },
+    {
+      "iata": "CSX",
+      "city_zh": "",
+      "city_en": "Changsha",
+      "airport_en": "Changsha Huanghua Airport",
+      "aliases": [
+        "csx",
+        "changsha"
+      ]
+    },
+    {
+      "iata": "CTU",
+      "city_zh": "成都",
+      "city_en": "Chengdu",
+      "airport_en": "Chengdu Shuangliu International Airport",
+      "aliases": [
+        "ctu",
+        "chengdu",
+        "成都"
+      ]
+    },
+    {
+      "iata": "CZX",
+      "city_zh": "常州",
+      "city_en": "Changzhou",
+      "airport_en": "Changzhou Airport",
+      "aliases": [
+        "czx",
+        "changzhou",
+        "常州"
+      ]
+    },
+    {
+      "iata": "DAT",
+      "city_zh": "大同",
+      "city_en": "Datong",
+      "airport_en": "Datong Airport",
+      "aliases": [
+        "dat",
+        "datong",
+        "大同"
+      ]
+    },
+    {
+      "iata": "DAX",
+      "city_zh": "达州",
+      "city_en": "Dazhou",
+      "airport_en": "Dachuan Airport",
+      "aliases": [
+        "dax",
+        "dazhou",
+        "达州"
+      ]
+    },
+    {
+      "iata": "DCY",
+      "city_zh": "稻城亚丁",
+      "city_en": "Daocheng County",
+      "airport_en": "Daocheng Yading Airport",
+      "aliases": [
+        "dcy",
+        "daocheng county",
+        "daochengcounty",
+        "稻城亚丁"
+      ]
+    },
+    {
+      "iata": "DDG",
+      "city_zh": "丹东",
+      "city_en": "Dandong",
+      "airport_en": "Dandong Airport",
+      "aliases": [
+        "ddg",
+        "dandong",
+        "丹东"
+      ]
+    },
+    {
+      "iata": "DDR",
+      "city_zh": "",
+      "city_en": "",
+      "airport_en": "Rikaze Dingri Airport",
+      "aliases": [
+        "ddr"
+      ]
+    },
+    {
+      "iata": "DIG",
+      "city_zh": "迪庆",
+      "city_en": "Shangri-La",
+      "airport_en": "Diqing Airport",
+      "aliases": [
+        "dig",
+        "shangri-la",
+        "迪庆"
+      ]
+    },
+    {
+      "iata": "DLC",
+      "city_zh": "大连",
+      "city_en": "Dalian",
+      "airport_en": "Zhoushuizi Airport",
+      "aliases": [
+        "dlc",
+        "dalian",
+        "大连"
+      ]
+    },
+    {
+      "iata": "DLU",
+      "city_zh": "大理",
+      "city_en": "Xiaguan",
+      "airport_en": "Dali Airport",
+      "aliases": [
+        "dlu",
+        "xiaguan",
+        "大理"
+      ]
+    },
+    {
+      "iata": "DNH",
+      "city_zh": "",
+      "city_en": "Dunhuang",
+      "airport_en": "Dunhuang Airport",
+      "aliases": [
+        "dnh",
+        "dunhuang"
+      ]
+    },
+    {
+      "iata": "DOY",
+      "city_zh": "",
+      "city_en": "Dongying",
+      "airport_en": "Dongying Shengli Airport",
+      "aliases": [
+        "doy",
+        "dongying"
+      ]
+    },
+    {
+      "iata": "DQA",
+      "city_zh": "大庆",
+      "city_en": "Daqing Shi",
+      "airport_en": "Saertu Airport",
+      "aliases": [
+        "dqa",
+        "daqing shi",
+        "daqingshi",
+        "大庆"
+      ]
+    },
+    {
+      "iata": "DSN",
+      "city_zh": "鄂尔多斯",
+      "city_en": "Ordos",
+      "airport_en": "Ordos Ejin Horo Airport",
+      "aliases": [
+        "dsn",
+        "ordos",
+        "鄂尔多斯"
+      ]
+    },
+    {
+      "iata": "DYG",
+      "city_zh": "张家界",
+      "city_en": "Dayong",
+      "airport_en": "Dayong Airport",
+      "aliases": [
+        "dyg",
+        "dayong",
+        "张家界"
+      ]
+    },
+    {
+      "iata": "DZH",
+      "city_zh": "达州金垭",
+      "city_en": "Dazhou",
+      "airport_en": "Dazhou Jinya Airport",
+      "aliases": [
+        "dzh",
+        "dazhou",
+        "达州金垭"
+      ]
+    },
+    {
+      "iata": "EHU",
+      "city_zh": "",
+      "city_en": "Ezhou",
+      "airport_en": "Ezhou Huahu Airport",
+      "aliases": [
+        "ehu",
+        "ezhou"
+      ]
+    },
+    {
+      "iata": "EJN",
+      "city_zh": "",
+      "city_en": "",
+      "airport_en": "Ejina Banner Taolai Airport",
+      "aliases": [
+        "ejn"
+      ]
+    },
+    {
+      "iata": "ENH",
+      "city_zh": "恩施",
+      "city_en": "Enshi",
+      "airport_en": "Enshi Airport",
+      "aliases": [
+        "enh",
+        "enshi",
+        "恩施"
+      ]
+    },
+    {
+      "iata": "ENY",
+      "city_zh": "",
+      "city_en": "Yan'an",
+      "airport_en": "Yan'an Airport",
+      "aliases": [
+        "eny",
+        "yan'an"
+      ]
+    },
+    {
+      "iata": "ERL",
+      "city_zh": "二连浩特",
+      "city_en": "Erenhot",
+      "airport_en": "Erenhot Saiwusu International Airport",
+      "aliases": [
+        "erl",
+        "erenhot",
+        "二连浩特"
+      ]
+    },
+    {
+      "iata": "FOC",
+      "city_zh": "福州",
+      "city_en": "Fuzhou",
+      "airport_en": "Fuzhou Changle International Airport",
+      "aliases": [
+        "foc",
+        "fuzhou",
+        "福州"
+      ]
+    },
+    {
+      "iata": "FUG",
+      "city_zh": "",
+      "city_en": "Fuyang",
+      "airport_en": "Fuyang Xiguan Airport",
+      "aliases": [
+        "fug",
+        "fuyang"
+      ]
+    },
+    {
+      "iata": "FUO",
+      "city_zh": "佛山",
+      "city_en": "Foshan",
+      "airport_en": "Foshan Shadi Airport",
+      "aliases": [
+        "fuo",
+        "foshan",
+        "佛山"
+      ]
+    },
+    {
+      "iata": "GOQ",
+      "city_zh": "格尔木",
+      "city_en": "Golmud",
+      "airport_en": "Golmud Airport",
+      "aliases": [
+        "goq",
+        "golmud",
+        "格尔木"
+      ]
+    },
+    {
+      "iata": "GYS",
+      "city_zh": "广元",
+      "city_en": "Guangyuan",
+      "airport_en": "Guangyuan Airport",
+      "aliases": [
+        "gys",
+        "guangyuan",
+        "广元"
+      ]
+    },
+    {
+      "iata": "GYU",
+      "city_zh": "",
+      "city_en": "Guyuan",
+      "airport_en": "Guyuan Liupanshan Airport",
+      "aliases": [
+        "gyu",
+        "guyuan"
+      ]
+    },
+    {
+      "iata": "GZG",
+      "city_zh": "",
+      "city_en": "Garze",
+      "airport_en": "Garze Gesar Airport",
+      "aliases": [
+        "gzg",
+        "garze"
+      ]
+    },
+    {
+      "iata": "HAK",
+      "city_zh": "海口",
+      "city_en": "Haikou",
+      "airport_en": "Haikou Meilan International Airport",
+      "aliases": [
+        "hak",
+        "haikou",
+        "海口"
+      ]
+    },
+    {
+      "iata": "HBQ",
+      "city_zh": "哈密",
+      "city_en": "Haibei",
+      "airport_en": "Haibei Qilian Airport",
+      "aliases": [
+        "hbq",
+        "haibei",
+        "哈密"
+      ]
+    },
+    {
+      "iata": "HCZ",
+      "city_zh": "",
+      "city_en": "Chenzhou",
+      "airport_en": "Chenzhou Beihu Airport",
+      "aliases": [
+        "hcz",
+        "chenzhou"
+      ]
+    },
+    {
+      "iata": "HDG",
+      "city_zh": "",
+      "city_en": "Handan",
+      "airport_en": "Handan Airport",
+      "aliases": [
+        "hdg",
+        "handan"
+      ]
+    },
+    {
+      "iata": "HEK",
+      "city_zh": "",
+      "city_en": "Heihe",
+      "airport_en": "Heihe Airport",
+      "aliases": [
+        "hek",
+        "heihe"
+      ]
+    },
+    {
+      "iata": "HET",
+      "city_zh": "呼和浩特",
+      "city_en": "Hohhot",
+      "airport_en": "Baita International Airport",
+      "aliases": [
+        "het",
+        "hohhot",
+        "呼和浩特"
+      ]
+    },
+    {
+      "iata": "HFE",
+      "city_zh": "合肥",
+      "city_en": "Hefei",
+      "airport_en": "Hefei Xinqiao International Airport",
+      "aliases": [
+        "hfe",
+        "hefei",
+        "合肥"
+      ]
+    },
+    {
+      "iata": "HGH",
+      "city_zh": "杭州",
+      "city_en": "Hangzhou",
+      "airport_en": "Hangzhou Xiaoshan International Airport",
+      "aliases": [
+        "hgh",
+        "hangzhou",
+        "杭州"
+      ]
+    },
+    {
+      "iata": "HIA",
+      "city_zh": "淮安",
+      "city_en": "Huai'an",
+      "airport_en": "Lianshui Airport",
+      "aliases": [
+        "hia",
+        "huai'an",
+        "淮安"
+      ]
+    },
+    {
+      "iata": "HJJ",
+      "city_zh": "怀化",
+      "city_en": "Huaihua",
+      "airport_en": "Zhijiang Airport",
+      "aliases": [
+        "hjj",
+        "huaihua",
+        "怀化"
+      ]
+    },
+    {
+      "iata": "HLD",
+      "city_zh": "海拉尔",
+      "city_en": "Hailar",
+      "airport_en": "Dongshan Airport",
+      "aliases": [
+        "hld",
+        "hailar",
+        "海拉尔"
+      ]
+    },
+    {
+      "iata": "HLH",
+      "city_zh": "",
+      "city_en": "Ulanhot",
+      "airport_en": "Ulanhot Airport",
+      "aliases": [
+        "hlh",
+        "ulanhot"
+      ]
+    },
+    {
+      "iata": "HMI",
+      "city_zh": "哈密",
+      "city_en": "Hami",
+      "airport_en": "Hami Airport",
+      "aliases": [
+        "hmi",
+        "hami",
+        "哈密"
+      ]
+    },
+    {
+      "iata": "HNI",
+      "city_zh": "",
+      "city_en": "Hechi",
+      "airport_en": "Hechi Jinchengjiang Airport",
+      "aliases": [
+        "hni",
+        "hechi"
+      ]
+    },
+    {
+      "iata": "HNY",
+      "city_zh": "衡阳",
+      "city_en": "Hengyang",
+      "airport_en": "Hengyang Airport",
+      "aliases": [
+        "hny",
+        "hengyang",
+        "衡阳"
+      ]
+    },
+    {
+      "iata": "HQL",
+      "city_zh": "",
+      "city_en": "Tashkurgan",
+      "airport_en": "Tashkurgan Khunjerab Airport",
+      "aliases": [
+        "hql",
+        "tashkurgan"
+      ]
+    },
+    {
+      "iata": "HRB",
+      "city_zh": "",
+      "city_en": "Harbin",
+      "airport_en": "Taiping Airport",
+      "aliases": [
+        "hrb",
+        "harbin"
+      ]
+    },
+    {
+      "iata": "HSC",
+      "city_zh": "",
+      "city_en": "Shaoguan",
+      "airport_en": "Shaoguan Guitou Airport",
+      "aliases": [
+        "hsc",
+        "shaoguan"
+      ]
+    },
+    {
+      "iata": "HSN",
+      "city_zh": "舟山",
+      "city_en": "Zhoushan",
+      "airport_en": "Zhoushan Airport",
+      "aliases": [
+        "hsn",
+        "zhoushan",
+        "舟山"
+      ]
+    },
+    {
+      "iata": "HTN",
+      "city_zh": "和田",
+      "city_en": "Hotan",
+      "airport_en": "Hotan Airport",
+      "aliases": [
+        "htn",
+        "hotan",
+        "和田"
+      ]
+    },
+    {
+      "iata": "HUO",
+      "city_zh": "霍林郭勒",
+      "city_en": "Holingol",
+      "airport_en": "Huolinguole Huolinhe Airport",
+      "aliases": [
+        "huo",
+        "holingol",
+        "霍林郭勒"
+      ]
+    },
+    {
+      "iata": "HUZ",
+      "city_zh": "惠州",
+      "city_en": "Huizhou",
+      "airport_en": "Huizhou Airport",
+      "aliases": [
+        "huz",
+        "huizhou",
+        "惠州"
+      ]
+    },
+    {
+      "iata": "HXD",
+      "city_zh": "花土沟",
+      "city_en": "Delingha",
+      "airport_en": "Delingha Airport",
+      "aliases": [
+        "hxd",
+        "delingha",
+        "花土沟"
+      ]
+    },
+    {
+      "iata": "HYN",
+      "city_zh": "",
+      "city_en": "Huangyan",
+      "airport_en": "Huangyan Luqiao Airport",
+      "aliases": [
+        "hyn",
+        "huangyan"
+      ]
+    },
+    {
+      "iata": "HZG",
+      "city_zh": "",
+      "city_en": "Hanzhong",
+      "airport_en": "Hanzhong Airport",
+      "aliases": [
+        "hzg",
+        "hanzhong"
+      ]
+    },
+    {
+      "iata": "HZH",
+      "city_zh": "",
+      "city_en": "",
+      "airport_en": "Qiandongnan Liping Airport",
+      "aliases": [
+        "hzh"
+      ]
+    },
+    {
+      "iata": "INC",
+      "city_zh": "银川",
+      "city_en": "Yinchuan",
+      "airport_en": "Yinchuan Airport",
+      "aliases": [
+        "inc",
+        "yinchuan",
+        "银川"
+      ]
+    },
+    {
+      "iata": "IQM",
+      "city_zh": "且末",
+      "city_en": "Qiemo",
+      "airport_en": "Qiemo Airport",
+      "aliases": [
+        "iqm",
+        "qiemo",
+        "且末"
+      ]
+    },
+    {
+      "iata": "IQN",
+      "city_zh": "庆阳",
+      "city_en": "Qingyang",
+      "airport_en": "Qingyang Airport",
+      "aliases": [
+        "iqn",
+        "qingyang",
+        "庆阳"
+      ]
+    },
+    {
+      "iata": "JDZ",
+      "city_zh": "景德镇",
+      "city_en": "Jingdezhen",
+      "airport_en": "Jingdezhen Airport",
+      "aliases": [
+        "jdz",
+        "jingdezhen",
+        "景德镇"
+      ]
+    },
+    {
+      "iata": "JGN",
+      "city_zh": "",
+      "city_en": "Jiayuguan",
+      "airport_en": "Jiayuguan Airport",
+      "aliases": [
+        "jgn",
+        "jiayuguan"
+      ]
+    },
+    {
+      "iata": "JGS",
+      "city_zh": "井冈山",
+      "city_en": "Ji'an",
+      "airport_en": "Jinggangshan Airport",
+      "aliases": [
+        "jgs",
+        "ji'an",
+        "井冈山"
+      ]
+    },
+    {
+      "iata": "JHG",
+      "city_zh": "西双版纳",
+      "city_en": "Jinghong",
+      "airport_en": "Xishuangbanna Gasa Airport",
+      "aliases": [
+        "jhg",
+        "jinghong",
+        "西双版纳"
+      ]
+    },
+    {
+      "iata": "JIC",
+      "city_zh": "金昌",
+      "city_en": "Jinchang",
+      "airport_en": "Jinchuan Airport",
+      "aliases": [
+        "jic",
+        "jinchang",
+        "金昌"
+      ]
+    },
+    {
+      "iata": "JIL",
+      "city_zh": "",
+      "city_en": "Jilin",
+      "airport_en": "Jilin Airport",
+      "aliases": [
+        "jil",
+        "jilin"
+      ]
+    },
+    {
+      "iata": "JIQ",
+      "city_zh": "黔江",
+      "city_en": "Chongqing",
+      "airport_en": "Qianjiang Wulingshan Airport",
+      "aliases": [
+        "jiq",
+        "chongqing",
+        "黔江"
+      ]
+    },
+    {
+      "iata": "JIU",
+      "city_zh": "",
+      "city_en": "Jiujiang",
+      "airport_en": "Jiujiang Lushan Airport",
+      "aliases": [
+        "jiu",
+        "jiujiang"
+      ]
+    },
+    {
+      "iata": "JJN",
+      "city_zh": "泉州",
+      "city_en": "Quanzhou",
+      "airport_en": "Quanzhou Airport",
+      "aliases": [
+        "jjn",
+        "quanzhou",
+        "泉州"
+      ]
+    },
+    {
+      "iata": "JMU",
+      "city_zh": "佳木斯",
+      "city_en": "Jiamusi",
+      "airport_en": "Jiamusi Airport",
+      "aliases": [
+        "jmu",
+        "jiamusi",
+        "佳木斯"
+      ]
+    },
+    {
+      "iata": "JNG",
+      "city_zh": "济宁",
+      "city_en": "Jining",
+      "airport_en": "Jining Da'an Airport",
+      "aliases": [
+        "jng",
+        "jining",
+        "济宁"
+      ]
+    },
+    {
+      "iata": "JNZ",
+      "city_zh": "锦州",
+      "city_en": "Jinzhou",
+      "airport_en": "Jinzhou Airport",
+      "aliases": [
+        "jnz",
+        "jinzhou",
+        "锦州"
+      ]
+    },
+    {
+      "iata": "JUZ",
+      "city_zh": "衢州",
+      "city_en": "Quzhou",
+      "airport_en": "Quzhou Airport",
+      "aliases": [
+        "juz",
+        "quzhou",
+        "衢州"
+      ]
+    },
+    {
+      "iata": "JXA",
+      "city_zh": "鸡西",
+      "city_en": "Jixi",
+      "airport_en": "Jixi Xingkaihu Airport",
+      "aliases": [
+        "jxa",
+        "jixi",
+        "鸡西"
+      ]
+    },
+    {
+      "iata": "JZH",
+      "city_zh": "九寨黄龙",
+      "city_en": "Jiuzhaigou",
+      "airport_en": "Jiuzhai Huanglong Airport",
+      "aliases": [
+        "jzh",
+        "jiuzhaigou",
+        "九寨黄龙"
+      ]
+    },
+    {
+      "iata": "KCA",
+      "city_zh": "库车",
+      "city_en": "Kuqa",
+      "airport_en": "Kuqa Airport",
+      "aliases": [
+        "kca",
+        "kuqa",
+        "库车"
+      ]
+    },
+    {
+      "iata": "KHG",
+      "city_zh": "喀什",
+      "city_en": "Kashgar",
+      "airport_en": "Kashgar Airport",
+      "aliases": [
+        "khg",
+        "kashgar",
+        "喀什"
+      ]
+    },
+    {
+      "iata": "KHN",
+      "city_zh": "",
+      "city_en": "Nanchang",
+      "airport_en": "Nanchang Changbei International Airport",
+      "aliases": [
+        "khn",
+        "nanchang"
+      ]
+    },
+    {
+      "iata": "KJH",
+      "city_zh": "",
+      "city_en": "Kaili",
+      "airport_en": "Kaili Huangping Airport",
+      "aliases": [
+        "kjh",
+        "kaili"
+      ]
+    },
+    {
+      "iata": "KMG",
+      "city_zh": "昆明",
+      "city_en": "Kunming",
+      "airport_en": "Kunming Wujiaba International Airport",
+      "aliases": [
+        "kmg",
+        "kunming",
+        "昆明"
+      ]
+    },
+    {
+      "iata": "KOW",
+      "city_zh": "赣州",
+      "city_en": "Ganzhou",
+      "airport_en": "Ganzhou Airport",
+      "aliases": [
+        "kow",
+        "ganzhou",
+        "赣州"
+      ]
+    },
+    {
+      "iata": "KRL",
+      "city_zh": "库尔勒",
+      "city_en": "Korla",
+      "airport_en": "Korla Airport",
+      "aliases": [
+        "krl",
+        "korla",
+        "库尔勒"
+      ]
+    },
+    {
+      "iata": "KRY",
+      "city_zh": "克拉玛依",
+      "city_en": "Karamay",
+      "airport_en": "Karamay Airport",
+      "aliases": [
+        "kry",
+        "karamay",
+        "克拉玛依"
+      ]
+    },
+    {
+      "iata": "KWE",
+      "city_zh": "贵阳",
+      "city_en": "Guiyang",
+      "airport_en": "Longdongbao Airport",
+      "aliases": [
+        "kwe",
+        "guiyang",
+        "贵阳"
+      ]
+    },
+    {
+      "iata": "KWL",
+      "city_zh": "桂林",
+      "city_en": "Guilin City",
+      "airport_en": "Guilin Liangjiang International Airport",
+      "aliases": [
+        "kwl",
+        "guilin city",
+        "guilincity",
+        "桂林"
+      ]
+    },
+    {
+      "iata": "LCX",
+      "city_zh": "连城",
+      "city_en": "Longyan",
+      "airport_en": "Longyan Guanzhishan Airport",
+      "aliases": [
+        "lcx",
+        "longyan",
+        "连城"
+      ]
+    },
+    {
+      "iata": "LDS",
+      "city_zh": "",
+      "city_en": "Yichun",
+      "airport_en": "Lindu Airport",
+      "aliases": [
+        "lds",
+        "yichun"
+      ]
+    },
+    {
+      "iata": "LHK",
+      "city_zh": "",
+      "city_en": "Guanghua",
+      "airport_en": "Guangzhou MR Air Base",
+      "aliases": [
+        "lhk",
+        "guanghua"
+      ]
+    },
+    {
+      "iata": "LHW",
+      "city_zh": "兰州",
+      "city_en": "Lanzhou",
+      "airport_en": "Lanzhou Zhongchuan Airport",
+      "aliases": [
+        "lhw",
+        "lanzhou",
+        "兰州"
+      ]
+    },
+    {
+      "iata": "LIA",
+      "city_zh": "",
+      "city_en": "Liangping",
+      "airport_en": "Liangping Airport",
+      "aliases": [
+        "lia",
+        "liangping"
+      ]
+    },
+    {
+      "iata": "LJG",
+      "city_zh": "丽江",
+      "city_en": "Lijiang",
+      "airport_en": "Lijiang Airport",
+      "aliases": [
+        "ljg",
+        "lijiang",
+        "丽江"
+      ]
+    },
+    {
+      "iata": "LLB",
+      "city_zh": "",
+      "city_en": "",
+      "airport_en": "Qiannan Libo Airport",
+      "aliases": [
+        "llb"
+      ]
+    },
+    {
+      "iata": "LLF",
+      "city_zh": "",
+      "city_en": "Yongzhou",
+      "airport_en": "Lingling Airport",
+      "aliases": [
+        "llf",
+        "yongzhou"
+      ]
+    },
+    {
+      "iata": "LNJ",
+      "city_zh": "临沧",
+      "city_en": "Lincang",
+      "airport_en": "Lincang Airport",
+      "aliases": [
+        "lnj",
+        "lincang",
+        "临沧"
+      ]
+    },
+    {
+      "iata": "LNL",
+      "city_zh": "陇南",
+      "city_en": "Longnan",
+      "airport_en": "Longnan Chengxian Airport",
+      "aliases": [
+        "lnl",
+        "longnan",
+        "陇南"
+      ]
+    },
+    {
+      "iata": "LPF",
+      "city_zh": "六盘水",
+      "city_en": "Liupanshui",
+      "airport_en": "Liupanshui Yuezhao Airport",
+      "aliases": [
+        "lpf",
+        "liupanshui",
+        "六盘水"
+      ]
+    },
+    {
+      "iata": "LUM",
+      "city_zh": "芒市",
+      "city_en": "Luxi",
+      "airport_en": "Mangshi Airport",
+      "aliases": [
+        "lum",
+        "luxi",
+        "芒市"
+      ]
+    },
+    {
+      "iata": "LXA",
+      "city_zh": "拉萨",
+      "city_en": "Lhasa",
+      "airport_en": "Lhasa Gonggar Airport",
+      "aliases": [
+        "lxa",
+        "lhasa",
+        "拉萨"
+      ]
+    },
+    {
+      "iata": "LYA",
+      "city_zh": "洛阳",
+      "city_en": "Luoyang",
+      "airport_en": "Luoyang Airport",
+      "aliases": [
+        "lya",
+        "luoyang",
+        "洛阳"
+      ]
+    },
+    {
+      "iata": "LYG",
+      "city_zh": "",
+      "city_en": "Lianyungang",
+      "airport_en": "Lianyungang Airport",
+      "aliases": [
+        "lyg",
+        "lianyungang"
+      ]
+    },
+    {
+      "iata": "LYI",
+      "city_zh": "临沂",
+      "city_en": "Linyi",
+      "airport_en": "Shubuling Airport",
+      "aliases": [
+        "lyi",
+        "linyi",
+        "临沂"
+      ]
+    },
+    {
+      "iata": "LZG",
+      "city_zh": "",
+      "city_en": "Langzhong",
+      "airport_en": "Langzhong Gucheng Airport",
+      "aliases": [
+        "lzg",
+        "langzhong"
+      ]
+    },
+    {
+      "iata": "LZH",
+      "city_zh": "柳州",
+      "city_en": "Liuzhou",
+      "airport_en": "Bailian Airport",
+      "aliases": [
+        "lzh",
+        "liuzhou",
+        "柳州"
+      ]
+    },
+    {
+      "iata": "LZO",
+      "city_zh": "泸州",
+      "city_en": "Luzhou",
+      "airport_en": "Luzhou Airport",
+      "aliases": [
+        "lzo",
+        "luzhou",
+        "泸州"
+      ]
+    },
+    {
+      "iata": "LZY",
+      "city_zh": "",
+      "city_en": "Nyingchi",
+      "airport_en": "Nyingchi Airport",
+      "aliases": [
+        "lzy",
+        "nyingchi"
+      ]
+    },
+    {
+      "iata": "MDG",
+      "city_zh": "牡丹江",
+      "city_en": "Mudanjiang",
+      "airport_en": "Mudanjiang Hailang International Airport",
+      "aliases": [
+        "mdg",
+        "mudanjiang",
+        "牡丹江"
+      ]
+    },
+    {
+      "iata": "MIG",
+      "city_zh": "绵阳",
+      "city_en": "Mianyang",
+      "airport_en": "Mianyang Airport",
+      "aliases": [
+        "mig",
+        "mianyang",
+        "绵阳"
+      ]
+    },
+    {
+      "iata": "MXZ",
+      "city_zh": "梅州",
+      "city_en": "Meixian",
+      "airport_en": "Meixian Airport",
+      "aliases": [
+        "mxz",
+        "meixian",
+        "梅州"
+      ]
+    },
+    {
+      "iata": "NAO",
+      "city_zh": "南充",
+      "city_en": "Nanchong",
+      "airport_en": "Nanchong Airport",
+      "aliases": [
+        "nao",
+        "nanchong",
+        "南充"
+      ]
+    },
+    {
+      "iata": "NAY",
+      "city_zh": "",
+      "city_en": "Beijing",
+      "airport_en": "Beijing Nanyuan Airport",
+      "aliases": [
+        "nay",
+        "beijing"
+      ]
+    },
+    {
+      "iata": "NBS",
+      "city_zh": "长白山",
+      "city_en": "Baishan",
+      "airport_en": "Baishan Changbaishan Airport",
+      "aliases": [
+        "nbs",
+        "baishan",
+        "长白山"
+      ]
+    },
+    {
+      "iata": "NDG",
+      "city_zh": "",
+      "city_en": "Qiqihar",
+      "airport_en": "Qiqihar Sanjiazi Airport",
+      "aliases": [
+        "ndg",
+        "qiqihar"
+      ]
+    },
+    {
+      "iata": "NGB",
+      "city_zh": "宁波",
+      "city_en": "Ningbo",
+      "airport_en": "Ningbo Lishe International Airport",
+      "aliases": [
+        "ngb",
+        "ningbo",
+        "宁波"
+      ]
+    },
+    {
+      "iata": "NGQ",
+      "city_zh": "",
+      "city_en": "Shiquanhe",
+      "airport_en": "Ngari Gunsa Airport",
+      "aliases": [
+        "ngq",
+        "shiquanhe"
+      ]
+    },
+    {
+      "iata": "NKG",
+      "city_zh": "南京",
+      "city_en": "Nanjing",
+      "airport_en": "Nanjing Lukou Airport",
+      "aliases": [
+        "nkg",
+        "nanjing",
+        "南京"
+      ]
+    },
+    {
+      "iata": "NNG",
+      "city_zh": "南宁",
+      "city_en": "Nanning",
+      "airport_en": "Nanning Wuxu Airport",
+      "aliases": [
+        "nng",
+        "nanning",
+        "南宁"
+      ]
+    },
+    {
+      "iata": "NNY",
+      "city_zh": "南阳",
+      "city_en": "Nanyang",
+      "airport_en": "Nanyang Airport",
+      "aliases": [
+        "nny",
+        "nanyang",
+        "南阳"
+      ]
+    },
+    {
+      "iata": "NTG",
+      "city_zh": "南通",
+      "city_en": "Nantong",
+      "airport_en": "Nantong Airport",
+      "aliases": [
+        "ntg",
+        "nantong",
+        "南通"
+      ]
+    },
+    {
+      "iata": "NZH",
+      "city_zh": "满洲里",
+      "city_en": "Manzhouli",
+      "airport_en": "Manzhouli Xijiao Airport",
+      "aliases": [
+        "nzh",
+        "manzhouli",
+        "满洲里"
+      ]
+    },
+    {
+      "iata": "NZL",
+      "city_zh": "",
+      "city_en": "Zalantun",
+      "airport_en": "Zhalantun Chengjisihan Airport",
+      "aliases": [
+        "nzl",
+        "zalantun"
+      ]
+    },
+    {
+      "iata": "OHE",
+      "city_zh": "漠河古莲",
+      "city_en": "Mohe",
+      "airport_en": "Gu-Lian Airport",
+      "aliases": [
+        "ohe",
+        "mohe",
+        "漠河古莲"
+      ]
+    },
+    {
+      "iata": "PEK",
+      "city_zh": "北京",
+      "city_en": "Beijing",
+      "airport_en": "Beijing Capital International Airport",
+      "aliases": [
+        "pek",
+        "beijing",
+        "北京"
+      ]
+    },
+    {
+      "iata": "PKX",
+      "city_zh": "北京",
+      "city_en": "Beijing",
+      "airport_en": "Beijing Daxing International Airport",
+      "aliases": [
+        "pkx",
+        "beijing",
+        "北京"
+      ]
+    },
+    {
+      "iata": "PVG",
+      "city_zh": "",
+      "city_en": "Shanghai",
+      "airport_en": "Shanghai Pudong International Airport",
+      "aliases": [
+        "pvg",
+        "shanghai"
+      ]
+    },
+    {
+      "iata": "PZI",
+      "city_zh": "",
+      "city_en": "Panzhihua",
+      "airport_en": "Panzhihua Baoanying Airport",
+      "aliases": [
+        "pzi",
+        "panzhihua"
+      ]
+    },
+    {
+      "iata": "RHT",
+      "city_zh": "",
+      "city_en": "Badanjilin",
+      "airport_en": "Alxa Right Banner Badanjilin Airport",
+      "aliases": [
+        "rht",
+        "badanjilin"
+      ]
+    },
+    {
+      "iata": "RLK",
+      "city_zh": "巴彦淖尔",
+      "city_en": "Bayannur",
+      "airport_en": "Bayannaoer Tianjitai Airport",
+      "aliases": [
+        "rlk",
+        "bayannur",
+        "巴彦淖尔"
+      ]
+    },
+    {
+      "iata": "RQA",
+      "city_zh": "",
+      "city_en": "Ruoqiang",
+      "airport_en": "Ruoqiang Loulan Airport",
+      "aliases": [
+        "rqa",
+        "ruoqiang"
+      ]
+    },
+    {
+      "iata": "RUG",
+      "city_zh": "",
+      "city_en": "Rugao",
+      "airport_en": "Rugao Air Base",
+      "aliases": [
+        "rug",
+        "rugao"
+      ]
+    },
+    {
+      "iata": "SHA",
+      "city_zh": "上海",
+      "city_en": "Shanghai",
+      "airport_en": "Shanghai Metropolitan Area",
+      "aliases": [
+        "上海",
+        "shanghai",
+        "sha"
+      ]
+    },
+    {
+      "iata": "SHE",
+      "city_zh": "沈阳",
+      "city_en": "Shenyang",
+      "airport_en": "Taoxian Airport",
+      "aliases": [
+        "she",
+        "shenyang",
+        "沈阳"
+      ]
+    },
+    {
+      "iata": "SHP",
+      "city_zh": "",
+      "city_en": "Qinhuangdao",
+      "airport_en": "Shanhaiguan Airport",
+      "aliases": [
+        "shp",
+        "qinhuangdao"
+      ]
+    },
+    {
+      "iata": "SHS",
+      "city_zh": "荆州",
+      "city_en": "Shashi",
+      "airport_en": "Shashi Airport",
+      "aliases": [
+        "shs",
+        "shashi",
+        "荆州"
+      ]
+    },
+    {
+      "iata": "SIA",
+      "city_zh": "",
+      "city_en": "Xi'an",
+      "airport_en": "Xiguan Airport",
+      "aliases": [
+        "sia",
+        "xi'an"
+      ]
+    },
+    {
+      "iata": "SJW",
+      "city_zh": "石家庄",
+      "city_en": "Shijiazhuang",
+      "airport_en": "Shijiazhuang Daguocun International Airport",
+      "aliases": [
+        "sjw",
+        "shijiazhuang",
+        "石家庄"
+      ]
+    },
+    {
+      "iata": "SQJ",
+      "city_zh": "",
+      "city_en": "Sanming",
+      "airport_en": "Sanming Shaxian Airport",
+      "aliases": [
+        "sqj",
+        "sanming"
+      ]
+    },
+    {
+      "iata": "SWA",
+      "city_zh": "揭阳潮汕",
+      "city_en": "Shantou",
+      "airport_en": "Shantou Waisha Airport",
+      "aliases": [
+        "swa",
+        "shantou",
+        "揭阳潮汕"
+      ]
+    },
+    {
+      "iata": "SXJ",
+      "city_zh": "石河子",
+      "city_en": "Shanshan",
+      "airport_en": "Shanshan Airport",
+      "aliases": [
+        "sxj",
+        "shanshan",
+        "石河子"
+      ]
+    },
+    {
+      "iata": "SYM",
+      "city_zh": "",
+      "city_en": "Simao",
+      "airport_en": "Simao Airport",
+      "aliases": [
+        "sym",
+        "simao"
+      ]
+    },
+    {
+      "iata": "SYX",
+      "city_zh": "三亚",
+      "city_en": "Sanya",
+      "airport_en": "Sanya Phoenix International Airport",
+      "aliases": [
+        "syx",
+        "sanya",
+        "三亚"
+      ]
+    },
+    {
+      "iata": "SZH",
+      "city_zh": "",
+      "city_en": "Shuozhou",
+      "airport_en": "Shuozhou Zirun Airport",
+      "aliases": [
+        "szh",
+        "shuozhou"
+      ]
+    },
+    {
+      "iata": "SZV",
+      "city_zh": "",
+      "city_en": "Suzhou",
+      "airport_en": "Guangfu Airport",
+      "aliases": [
+        "szv",
+        "suzhou"
+      ]
+    },
+    {
+      "iata": "SZX",
+      "city_zh": "深圳",
+      "city_en": "Shenzhen",
+      "airport_en": "Shenzhen Bao'an International Airport",
+      "aliases": [
+        "szx",
+        "shenzhen",
+        "深圳"
+      ]
+    },
+    {
+      "iata": "TAO",
+      "city_zh": "青岛",
+      "city_en": "Qingdao",
+      "airport_en": "Qingdao Jiaodong International Airport",
+      "aliases": [
+        "tao",
+        "qingdao",
+        "青岛"
+      ]
+    },
+    {
+      "iata": "TCG",
+      "city_zh": "塔城",
+      "city_en": "Tacheng",
+      "airport_en": "Tacheng Airport",
+      "aliases": [
+        "tcg",
+        "tacheng",
+        "塔城"
+      ]
+    },
+    {
+      "iata": "TCZ",
+      "city_zh": "",
+      "city_en": "Tengchong",
+      "airport_en": "Tengchong Tuofeng Airport",
+      "aliases": [
+        "tcz",
+        "tengchong"
+      ]
+    },
+    {
+      "iata": "TEN",
+      "city_zh": "铜仁",
+      "city_en": "",
+      "airport_en": "Tongren Fenghuang Airport",
+      "aliases": [
+        "ten",
+        "铜仁"
+      ]
+    },
+    {
+      "iata": "TFU",
+      "city_zh": "成都",
+      "city_en": "Chengdu",
+      "airport_en": "Chengdu Tianfu International Airport",
+      "aliases": [
+        "tfu",
+        "chengdu",
+        "成都"
+      ]
+    },
+    {
+      "iata": "TGO",
+      "city_zh": "通辽",
+      "city_en": "Tongliao",
+      "airport_en": "Tongliao Airport",
+      "aliases": [
+        "tgo",
+        "tongliao",
+        "通辽"
+      ]
+    },
+    {
+      "iata": "THQ",
+      "city_zh": "",
+      "city_en": "Tianshui",
+      "airport_en": "Tianshui Maijishan Airport",
+      "aliases": [
+        "thq",
+        "tianshui"
+      ]
+    },
+    {
+      "iata": "TLQ",
+      "city_zh": "",
+      "city_en": "Turpan",
+      "airport_en": "Turpan Jiaohe Airport",
+      "aliases": [
+        "tlq",
+        "turpan"
+      ]
+    },
+    {
+      "iata": "TNA",
+      "city_zh": "",
+      "city_en": "Jinan",
+      "airport_en": "Yaoqiang Airport",
+      "aliases": [
+        "tna",
+        "jinan"
+      ]
+    },
+    {
+      "iata": "TNH",
+      "city_zh": "通化",
+      "city_en": "Tonghua",
+      "airport_en": "Tonghua Sanyuanpu Airport",
+      "aliases": [
+        "tnh",
+        "tonghua",
+        "通化"
+      ]
+    },
+    {
+      "iata": "TSN",
+      "city_zh": "天津",
+      "city_en": "Tianjin",
+      "airport_en": "Tianjin Binhai International Airport",
+      "aliases": [
+        "tsn",
+        "tianjin",
+        "天津"
+      ]
+    },
+    {
+      "iata": "TWC",
+      "city_zh": "",
+      "city_en": "Tumxuk",
+      "airport_en": "Tumxuk Tangwangcheng Airport",
+      "aliases": [
+        "twc",
+        "tumxuk"
+      ]
+    },
+    {
+      "iata": "TXN",
+      "city_zh": "",
+      "city_en": "Huangshan",
+      "airport_en": "Tunxi International Airport",
+      "aliases": [
+        "txn",
+        "huangshan"
+      ]
+    },
+    {
+      "iata": "TYN",
+      "city_zh": "太原",
+      "city_en": "Taiyuan",
+      "airport_en": "Taiyuan Wusu Airport",
+      "aliases": [
+        "tyn",
+        "taiyuan",
+        "太原"
+      ]
+    },
+    {
+      "iata": "UCB",
+      "city_zh": "乌兰察布",
+      "city_en": "Ulanqab",
+      "airport_en": "Ulanqab Jining Airport",
+      "aliases": [
+        "ucb",
+        "ulanqab",
+        "乌兰察布"
+      ]
+    },
+    {
+      "iata": "URC",
+      "city_zh": "乌鲁木齐",
+      "city_en": "Urumqi",
+      "airport_en": "Urumqi Diwopu International Airport",
+      "aliases": [
+        "urc",
+        "urumqi",
+        "乌鲁木齐"
+      ]
+    },
+    {
+      "iata": "UYN",
+      "city_zh": "榆林",
+      "city_en": "Yulin",
+      "airport_en": "Yulin Airport",
+      "aliases": [
+        "uyn",
+        "yulin",
+        "榆林"
+      ]
+    },
+    {
+      "iata": "WEF",
+      "city_zh": "潍坊",
+      "city_en": "Weifang",
+      "airport_en": "Weifang Airport",
+      "aliases": [
+        "wef",
+        "weifang",
+        "潍坊"
+      ]
+    },
+    {
+      "iata": "WEH",
+      "city_zh": "威海",
+      "city_en": "Weihai",
+      "airport_en": "Weihai Airport",
+      "aliases": [
+        "weh",
+        "weihai",
+        "威海"
+      ]
+    },
+    {
+      "iata": "WHA",
+      "city_zh": "",
+      "city_en": "Wuhu",
+      "airport_en": "Wuhu Xuanzhou Airport",
+      "aliases": [
+        "wha",
+        "wuhu"
+      ]
+    },
+    {
+      "iata": "WHU",
+      "city_zh": "",
+      "city_en": "Wuhu",
+      "airport_en": "Wuhu Air Base",
+      "aliases": [
+        "whu",
+        "wuhu"
+      ]
+    },
+    {
+      "iata": "WMT",
+      "city_zh": "",
+      "city_en": "Zunyi",
+      "airport_en": "Zunyi Maotai Airport",
+      "aliases": [
+        "wmt",
+        "zunyi"
+      ]
+    },
+    {
+      "iata": "WNZ",
+      "city_zh": "温州",
+      "city_en": "Wenzhou",
+      "airport_en": "Wenzhou Yongqiang Airport",
+      "aliases": [
+        "wnz",
+        "wenzhou",
+        "温州"
+      ]
+    },
+    {
+      "iata": "WSK",
+      "city_zh": "",
+      "city_en": "Wushan",
+      "airport_en": "Wushan Chongqing Airport",
+      "aliases": [
+        "wsk",
+        "wushan"
+      ]
+    },
+    {
+      "iata": "WUA",
+      "city_zh": "乌海",
+      "city_en": "Wuhai",
+      "airport_en": "Wuhai Airport",
+      "aliases": [
+        "wua",
+        "wuhai",
+        "乌海"
+      ]
+    },
+    {
+      "iata": "WUH",
+      "city_zh": "武汉",
+      "city_en": "Wuhan",
+      "airport_en": "Wuhan Metropolitan Area",
+      "aliases": [
+        "武汉",
+        "wuhan",
+        "wuh"
+      ]
+    },
+    {
+      "iata": "WUS",
+      "city_zh": "武夷山",
+      "city_en": "Wuyishan",
+      "airport_en": "Nanping Wuyishan Airport",
+      "aliases": [
+        "wus",
+        "wuyishan",
+        "武夷山"
+      ]
+    },
+    {
+      "iata": "WUX",
+      "city_zh": "无锡",
+      "city_en": "Wuxi",
+      "airport_en": "Sunan Shuofang International Airport",
+      "aliases": [
+        "wux",
+        "wuxi",
+        "无锡"
+      ]
+    },
+    {
+      "iata": "WUZ",
+      "city_zh": "梧州",
+      "city_en": "Wuzhou",
+      "airport_en": "Wuzhou Xijiang Airport",
+      "aliases": [
+        "wuz",
+        "wuzhou",
+        "梧州"
+      ]
+    },
+    {
+      "iata": "WXN",
+      "city_zh": "",
+      "city_en": "Wanxian",
+      "airport_en": "Wanxian Airport",
+      "aliases": [
+        "wxn",
+        "wanxian"
+      ]
+    },
+    {
+      "iata": "XAI",
+      "city_zh": "",
+      "city_en": "Xinyang",
+      "airport_en": "Xinyang Minggang Airport",
+      "aliases": [
+        "xai",
+        "xinyang"
+      ]
+    },
+    {
+      "iata": "XEN",
+      "city_zh": "",
+      "city_en": "",
+      "airport_en": "Xingcheng Air Base",
+      "aliases": [
+        "xen"
+      ]
+    },
+    {
+      "iata": "XFN",
+      "city_zh": "襄阳",
+      "city_en": "Xiangfan",
+      "airport_en": "Xiangfan Airport",
+      "aliases": [
+        "xfn",
+        "xiangfan",
+        "襄阳"
+      ]
+    },
+    {
+      "iata": "XIC",
+      "city_zh": "西昌",
+      "city_en": "Xichang",
+      "airport_en": "Xichang Qingshan Airport",
+      "aliases": [
+        "xic",
+        "xichang",
+        "西昌"
+      ]
+    },
+    {
+      "iata": "XIL",
+      "city_zh": "锡林浩特",
+      "city_en": "Xilinhot",
+      "airport_en": "Xilinhot Airport",
+      "aliases": [
+        "xil",
+        "xilinhot",
+        "锡林浩特"
+      ]
+    },
+    {
+      "iata": "XIN",
+      "city_zh": "",
+      "city_en": "Xingning",
+      "airport_en": "Xingning Airport",
+      "aliases": [
+        "xin",
+        "xingning"
+      ]
+    },
+    {
+      "iata": "XIY",
+      "city_zh": "西安",
+      "city_en": "Xianyang",
+      "airport_en": "Xi'an Xianyang International Airport",
+      "aliases": [
+        "xiy",
+        "xianyang",
+        "西安"
+      ]
+    },
+    {
+      "iata": "XMN",
+      "city_zh": "厦门",
+      "city_en": "Xiamen",
+      "airport_en": "Xiamen Gaoqi International Airport",
+      "aliases": [
+        "xmn",
+        "xiamen",
+        "厦门"
+      ]
+    },
+    {
+      "iata": "XNN",
+      "city_zh": "西宁",
+      "city_en": "Xining",
+      "airport_en": "Xining Caojiabu Airport",
+      "aliases": [
+        "xnn",
+        "xining",
+        "西宁"
+      ]
+    },
+    {
+      "iata": "XUZ",
+      "city_zh": "徐州",
+      "city_en": "Xuzhou",
+      "airport_en": "Xuzhou Guanyin Airport",
+      "aliases": [
+        "xuz",
+        "xuzhou",
+        "徐州"
+      ]
+    },
+    {
+      "iata": "YBP",
+      "city_zh": "宜宾",
+      "city_en": "Yibin",
+      "airport_en": "Yibin Wuliangye Airport",
+      "aliases": [
+        "ybp",
+        "yibin",
+        "宜宾"
+      ]
+    },
+    {
+      "iata": "YCU",
+      "city_zh": "运城",
+      "city_en": "Yuncheng",
+      "airport_en": "Yuncheng Guangong Airport",
+      "aliases": [
+        "ycu",
+        "yuncheng",
+        "运城"
+      ]
+    },
+    {
+      "iata": "YHJ",
+      "city_zh": "",
+      "city_en": "Nanchang",
+      "airport_en": "Nanchang Yaohu Airport",
+      "aliases": [
+        "yhj",
+        "nanchang"
+      ]
+    },
+    {
+      "iata": "YIE",
+      "city_zh": "阿尔山",
+      "city_en": "Arxan",
+      "airport_en": "Aershan Yiershi Airport",
+      "aliases": [
+        "yie",
+        "arxan",
+        "阿尔山"
+      ]
+    },
+    {
+      "iata": "YIH",
+      "city_zh": "宜昌",
+      "city_en": "Yichang",
+      "airport_en": "Yichang Airport",
+      "aliases": [
+        "yih",
+        "yichang",
+        "宜昌"
+      ]
+    },
+    {
+      "iata": "YIN",
+      "city_zh": "伊宁",
+      "city_en": "Yining",
+      "airport_en": "Yining Airport",
+      "aliases": [
+        "yin",
+        "yining",
+        "伊宁"
+      ]
+    },
+    {
+      "iata": "YIW",
+      "city_zh": "义乌",
+      "city_en": "Yiwu",
+      "airport_en": "Yiwu Airport",
+      "aliases": [
+        "yiw",
+        "yiwu",
+        "义乌"
+      ]
+    },
+    {
+      "iata": "YKH",
+      "city_zh": "营口",
+      "city_en": "Yingkou",
+      "airport_en": "Yingkou Lanqi Airport",
+      "aliases": [
+        "ykh",
+        "yingkou",
+        "营口"
+      ]
+    },
+    {
+      "iata": "YLX",
+      "city_zh": "",
+      "city_en": "Yulin",
+      "airport_en": "Yulin Fumian Airport",
+      "aliases": [
+        "ylx",
+        "yulin"
+      ]
+    },
+    {
+      "iata": "YNJ",
+      "city_zh": "",
+      "city_en": "Yanji",
+      "airport_en": "Yanji Chaoyangchuan Airport",
+      "aliases": [
+        "ynj",
+        "yanji"
+      ]
+    },
+    {
+      "iata": "YNT",
+      "city_zh": "烟台",
+      "city_en": "Yantai",
+      "airport_en": "Yantai Laishan Airport",
+      "aliases": [
+        "ynt",
+        "yantai",
+        "烟台"
+      ]
+    },
+    {
+      "iata": "YNZ",
+      "city_zh": "盐城",
+      "city_en": "Yancheng",
+      "airport_en": "Yancheng Airport",
+      "aliases": [
+        "ynz",
+        "yancheng",
+        "盐城"
+      ]
+    },
+    {
+      "iata": "YSQ",
+      "city_zh": "",
+      "city_en": "Songyuan",
+      "airport_en": "Songyuan Chaganhu Airport",
+      "aliases": [
+        "ysq",
+        "songyuan"
+      ]
+    },
+    {
+      "iata": "YTW",
+      "city_zh": "",
+      "city_en": "Yutian",
+      "airport_en": "Yutian Wanfang Airport",
+      "aliases": [
+        "ytw",
+        "yutian"
+      ]
+    },
+    {
+      "iata": "YUS",
+      "city_zh": "玉树",
+      "city_en": "Yushu",
+      "airport_en": "Yushu Batang Airport",
+      "aliases": [
+        "yus",
+        "yushu",
+        "玉树"
+      ]
+    },
+    {
+      "iata": "YYA",
+      "city_zh": "",
+      "city_en": "Yueyang",
+      "airport_en": "Yueyang Sanhe Airport",
+      "aliases": [
+        "yya",
+        "yueyang"
+      ]
+    },
+    {
+      "iata": "ZAT",
+      "city_zh": "昭通",
+      "city_en": "Zhaotong",
+      "airport_en": "Zhaotong Airport",
+      "aliases": [
+        "zat",
+        "zhaotong",
+        "昭通"
+      ]
+    },
+    {
+      "iata": "ZFL",
+      "city_zh": "",
+      "city_en": "Zhaosu",
+      "airport_en": "Zhaosu Tianma Airport",
+      "aliases": [
+        "zfl",
+        "zhaosu"
+      ]
+    },
+    {
+      "iata": "ZHA",
+      "city_zh": "湛江",
+      "city_en": "Zhanjiang",
+      "airport_en": "Zhanjiang Airport",
+      "aliases": [
+        "zha",
+        "zhanjiang",
+        "湛江"
+      ]
+    },
+    {
+      "iata": "ZHY",
+      "city_zh": "中卫",
+      "city_en": "Zhongwei",
+      "airport_en": "Zhongwei Shapotou Airport",
+      "aliases": [
+        "zhy",
+        "zhongwei",
+        "中卫"
+      ]
+    },
+    {
+      "iata": "ZUH",
+      "city_zh": "珠海",
+      "city_en": "Zhuhai",
+      "airport_en": "Zhuhai Airport",
+      "aliases": [
+        "zuh",
+        "zhuhai",
+        "珠海"
+      ]
+    },
+    {
+      "iata": "ZYI",
+      "city_zh": "遵义",
+      "city_en": "Zunyi",
+      "airport_en": "Zunyi Xinzhou Airport",
+      "aliases": [
+        "zyi",
+        "zunyi",
+        "遵义"
+      ]
+    }
+  ]
+}

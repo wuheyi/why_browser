@@ -1,0 +1,1331 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>银川→杭州 年后两周机票分析报告</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700&family=Source+Sans+3:wght@400;600;700&display=swap');
+
+    :root {
+      --bg: #f2f0e9;
+      --ink: #16231d;
+      --sub: #4d6358;
+      --card: #fffef9;
+      --line: #d4ddd4;
+      --accent: #1f7a40;
+      --accent-2: #d95a2b;
+      --accent-3: #0066ff;
+      --shadow: 0 18px 40px rgba(22, 35, 29, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Source Sans 3', sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 400px at 15% -10%, rgba(31,122,64,0.15), transparent 60%),
+        radial-gradient(900px 380px at 85% -12%, rgba(217,90,43,0.14), transparent 62%),
+        var(--bg);
+      line-height: 1.45;
+    }
+
+    .container {
+      width: min(1200px, 94vw);
+      margin: 30px auto 48px;
+      display: grid;
+      gap: 18px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #f8f7f0, #fffdf6);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 24px 26px;
+      box-shadow: var(--shadow);
+      animation: rise .7s ease both;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: 'Noto Serif SC', serif;
+      font-size: clamp(26px, 4vw, 42px);
+      letter-spacing: .5px;
+    }
+
+    .subline {
+      margin-top: 10px;
+      color: var(--sub);
+      font-size: 16px;
+    }
+
+    .pill-row {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: #fff;
+      font-size: 13px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      animation: rise .7s ease both;
+    }
+
+    .stats .card:nth-child(1) { animation-delay: .05s; }
+    .stats .card:nth-child(2) { animation-delay: .1s; }
+    .stats .card:nth-child(3) { animation-delay: .15s; }
+    .stats .card:nth-child(4) { animation-delay: .2s; }
+
+    .k {
+      color: var(--sub);
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+
+    .v {
+      font-family: 'Noto Serif SC', serif;
+      font-size: clamp(20px, 3vw, 32px);
+      line-height: 1.2;
+    }
+
+    .charts {
+      display: grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: 12px;
+    }
+
+    .grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .grid.two {
+      grid-template-columns: 1.1fr .9fr;
+    }
+
+    .grid.three {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .tag {
+      display: inline-block;
+      border: 1px solid var(--line);
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: #fff;
+    }
+
+    .ok { color: #1f7a40; }
+    .bad { color: #9d2f2f; }
+
+    .supplement-table th,
+    .supplement-table td {
+      white-space: normal;
+      vertical-align: top;
+    }
+
+    .chart-title {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .chart-card svg {
+      width: 100%;
+      height: auto;
+      border-radius: 12px;
+      background: #f9fbf8;
+    }
+
+    .obs p {
+      margin: 6px 0;
+      color: #2b3f35;
+    }
+
+    .daily {
+      display: grid;
+      gap: 10px;
+    }
+
+    .day-card {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--card);
+      overflow: hidden;
+    }
+
+    .day-card summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+      align-items: center;
+      background: linear-gradient(90deg, #f4f8f5, #fff);
+      font-weight: 600;
+    }
+
+    .day-card summary::-webkit-details-marker { display: none; }
+
+    .table-wrap {
+      overflow-x: auto;
+      padding: 0 12px 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      min-width: 680px;
+      background: #fff;
+      border: 1px solid #e6ede6;
+    }
+
+    th, td {
+      border-bottom: 1px solid #edf2ed;
+      padding: 8px 10px;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f7faf8;
+      font-weight: 700;
+      color: #31463c;
+    }
+
+    .empty {
+      padding: 0 14px 14px;
+      color: #7f9187;
+    }
+
+    .footer {
+      color: #5f7267;
+      font-size: 12px;
+      padding: 6px 2px;
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 980px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .charts { grid-template-columns: 1fr; }
+      .grid.two { grid-template-columns: 1fr; }
+      .grid.three { grid-template-columns: 1fr; }
+      .day-card summary { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="hero">
+      <h1>银川 → 杭州 年后两周机票分析</h1>
+      <div class="subline">数据范围：2026-02-18 至 2026-03-03（14天）｜平台：去哪儿 / 京东 / 携程 / 同程 / 飞猪</div>
+      <div class="pill-row">
+        <span class="pill">仅统计直飞</span>
+        <span class="pill">起飞时间 08:00 - 18:00</span>
+        <span class="pill">每日 Top10 按价格升序</span>
+      </div>
+    </section>
+
+    <section class="stats">
+      <article class="card"><div class="k">统计天数</div><div class="v">14</div></article>
+      <article class="card"><div class="k">符合条件总航班</div><div class="v">78</div></article>
+      <article class="card"><div class="k">每日最低价均值</div><div class="v">¥1406</div></article>
+      <article class="card"><div class="k">全周期最便宜日期</div><div class="v" style="font-size:clamp(18px,2.8vw,28px)">2026-03-03（最低 ¥760）</div></article>
+    </section>
+
+    <section class="charts">
+      <article class="card chart-card">
+        <h2 class="chart-title">五平台每日最低价走势（直飞 + 08:00-18:00）</h2>
+        <svg viewBox="0 0 1100 360" role="img" aria-label="五平台每日最低价折线图"><g><rect x="90" y="8" width="14" height="14" rx="3" fill="#0066ff" /><text x="110" y="20" font-size="12" fill="#23312a">去哪儿</text></g><g><rect x="270" y="8" width="14" height="14" rx="3" fill="#ff3a2f" /><text x="290" y="20" font-size="12" fill="#23312a">京东</text></g><g><rect x="450" y="8" width="14" height="14" rx="3" fill="#12a8a0" /><text x="470" y="20" font-size="12" fill="#23312a">携程</text></g><g><rect x="630" y="8" width="14" height="14" rx="3" fill="#f39c12" /><text x="650" y="20" font-size="12" fill="#23312a">同程</text></g><g><rect x="810" y="8" width="14" height="14" rx="3" fill="#1f7a40" /><text x="830" y="20" font-size="12" fill="#23312a">飞猪</text></g><line x1="70" y1="312.00" x2="1076" y2="312.00" stroke="#d6ddd7" stroke-width="1" /><text x="60" y="316.00" text-anchor="end" font-size="11" fill="#4b5f53">¥740</text><line x1="70" y1="254.40" x2="1076" y2="254.40" stroke="#d6ddd7" stroke-width="1" /><text x="60" y="258.40" text-anchor="end" font-size="11" fill="#4b5f53">¥1016</text><line x1="70" y1="196.80" x2="1076" y2="196.80" stroke="#d6ddd7" stroke-width="1" /><text x="60" y="200.80" text-anchor="end" font-size="11" fill="#4b5f53">¥1292</text><line x1="70" y1="139.20" x2="1076" y2="139.20" stroke="#d6ddd7" stroke-width="1" /><text x="60" y="143.20" text-anchor="end" font-size="11" fill="#4b5f53">¥1568</text><line x1="70" y1="81.60" x2="1076" y2="81.60" stroke="#d6ddd7" stroke-width="1" /><text x="60" y="85.60" text-anchor="end" font-size="11" fill="#4b5f53">¥1844</text><line x1="70" y1="24.00" x2="1076" y2="24.00" stroke="#d6ddd7" stroke-width="1" /><text x="60" y="28.00" text-anchor="end" font-size="11" fill="#4b5f53">¥2120</text><line x1="70" y1="312" x2="1076" y2="312" stroke="#90a89a" stroke-width="1.2" /><path d="M 147.38 180.52 L 302.15 149.22 L 379.54 28.17 L 534.31 149.22 L 843.85 268.17 L 998.62 278.61 L 1076.00 307.83" fill="none" stroke="#0066ff" stroke-width="2.4" stroke-linecap="round" /><path d="M 70.00 164.87 L 224.77 77.22 L 379.54 33.39 L 534.31 121.04 L 611.69 121.04 L 843.85 121.04 L 998.62 252.52" fill="none" stroke="#ff3a2f" stroke-width="2.4" stroke-linecap="round" /><path d="M 70.00 161.74 L 147.38 182.40 L 224.77 75.34 L 302.15 138.99 L 379.54 31.51 L 456.92 31.51 L 534.31 119.17 L 611.69 119.17 L 689.08 182.40 L 766.46 227.06 L 843.85 248.56 L 921.23 248.77 L 998.62 279.03 L 1076.00 292.59" fill="none" stroke="#f39c12" stroke-width="2.4" stroke-linecap="round" /><path d="M 70.00 159.65 L 147.38 180.52 L 224.77 72.00 L 302.15 136.70 L 379.54 28.17 L 456.92 28.17 L 689.08 180.52 L 766.46 226.43 L 843.85 247.30 L 921.23 247.30 L 998.62 278.61 L 1076.00 291.13" fill="none" stroke="#1f7a40" stroke-width="2.4" stroke-linecap="round" /><circle cx="147.38" cy="180.52" r="3.4" fill="#0066ff" /><circle cx="302.15" cy="149.22" r="3.4" fill="#0066ff" /><circle cx="379.54" cy="28.17" r="3.4" fill="#0066ff" /><circle cx="534.31" cy="149.22" r="3.4" fill="#0066ff" /><circle cx="843.85" cy="268.17" r="3.4" fill="#0066ff" /><circle cx="998.62" cy="278.61" r="3.4" fill="#0066ff" /><circle cx="1076.00" cy="307.83" r="3.4" fill="#0066ff" /><circle cx="70.00" cy="164.87" r="3.4" fill="#ff3a2f" /><circle cx="224.77" cy="77.22" r="3.4" fill="#ff3a2f" /><circle cx="379.54" cy="33.39" r="3.4" fill="#ff3a2f" /><circle cx="534.31" cy="121.04" r="3.4" fill="#ff3a2f" /><circle cx="611.69" cy="121.04" r="3.4" fill="#ff3a2f" /><circle cx="843.85" cy="121.04" r="3.4" fill="#ff3a2f" /><circle cx="998.62" cy="252.52" r="3.4" fill="#ff3a2f" /><circle cx="70.00" cy="161.74" r="3.4" fill="#f39c12" /><circle cx="147.38" cy="182.40" r="3.4" fill="#f39c12" /><circle cx="224.77" cy="75.34" r="3.4" fill="#f39c12" /><circle cx="302.15" cy="138.99" r="3.4" fill="#f39c12" /><circle cx="379.54" cy="31.51" r="3.4" fill="#f39c12" /><circle cx="456.92" cy="31.51" r="3.4" fill="#f39c12" /><circle cx="534.31" cy="119.17" r="3.4" fill="#f39c12" /><circle cx="611.69" cy="119.17" r="3.4" fill="#f39c12" /><circle cx="689.08" cy="182.40" r="3.4" fill="#f39c12" /><circle cx="766.46" cy="227.06" r="3.4" fill="#f39c12" /><circle cx="843.85" cy="248.56" r="3.4" fill="#f39c12" /><circle cx="921.23" cy="248.77" r="3.4" fill="#f39c12" /><circle cx="998.62" cy="279.03" r="3.4" fill="#f39c12" /><circle cx="1076.00" cy="292.59" r="3.4" fill="#f39c12" /><circle cx="70.00" cy="159.65" r="3.4" fill="#1f7a40" /><circle cx="147.38" cy="180.52" r="3.4" fill="#1f7a40" /><circle cx="224.77" cy="72.00" r="3.4" fill="#1f7a40" /><circle cx="302.15" cy="136.70" r="3.4" fill="#1f7a40" /><circle cx="379.54" cy="28.17" r="3.4" fill="#1f7a40" /><circle cx="456.92" cy="28.17" r="3.4" fill="#1f7a40" /><circle cx="689.08" cy="180.52" r="3.4" fill="#1f7a40" /><circle cx="766.46" cy="226.43" r="3.4" fill="#1f7a40" /><circle cx="843.85" cy="247.30" r="3.4" fill="#1f7a40" /><circle cx="921.23" cy="247.30" r="3.4" fill="#1f7a40" /><circle cx="998.62" cy="278.61" r="3.4" fill="#1f7a40" /><circle cx="1076.00" cy="291.13" r="3.4" fill="#1f7a40" /><text x="70.00" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-18</text><text x="147.38" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-19</text><text x="224.77" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-20</text><text x="302.15" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-21</text><text x="379.54" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-22</text><text x="456.92" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-23</text><text x="534.31" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-24</text><text x="611.69" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-25</text><text x="689.08" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-26</text><text x="766.46" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-27</text><text x="843.85" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">02-28</text><text x="921.23" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">03-01</text><text x="998.62" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">03-02</text><text x="1076.00" y="340" text-anchor="middle" font-size="11" fill="#4b5f53">03-03</text></svg>
+      </article>
+      <article class="card chart-card">
+        <h2 class="chart-title">平台平均票价对比</h2>
+        <svg viewBox="0 0 720 300" role="img" aria-label="五平台平均票价柱状图"><line x1="64" y1="248.00" x2="700" y2="248.00" stroke="#dde5de" stroke-width="1" /><text x="54" y="252.00" text-anchor="end" font-size="11" fill="#4b5f53">¥1210</text><line x1="64" y1="191.00" x2="700" y2="191.00" stroke="#dde5de" stroke-width="1" /><text x="54" y="195.00" text-anchor="end" font-size="11" fill="#4b5f53">¥1320</text><line x1="64" y1="134.00" x2="700" y2="134.00" stroke="#dde5de" stroke-width="1" /><text x="54" y="138.00" text-anchor="end" font-size="11" fill="#4b5f53">¥1430</text><line x1="64" y1="77.00" x2="700" y2="77.00" stroke="#dde5de" stroke-width="1" /><text x="54" y="81.00" text-anchor="end" font-size="11" fill="#4b5f53">¥1540</text><line x1="64" y1="20.00" x2="700" y2="20.00" stroke="#dde5de" stroke-width="1" /><text x="54" y="24.00" text-anchor="end" font-size="11" fill="#4b5f53">¥1650</text>
+        <rect x="88.60" y="236.60" width="78.00" height="11.40" rx="8" fill="#1f7a40" />
+        <text x="127.60" y="228.60" text-anchor="middle" font-size="11" fill="#21352b">¥1232</text>
+        <text x="127.60" y="272" text-anchor="middle" font-size="11" fill="#4b5f53">去哪儿</text>
+        <text x="127.60" y="288" text-anchor="middle" font-size="10" fill="#7b8e82">21条</text>
+      
+        <rect x="215.80" y="32.95" width="78.00" height="215.05" rx="8" fill="#ff3a2f" />
+        <text x="254.80" y="24.95" text-anchor="middle" font-size="11" fill="#21352b">¥1625</text>
+        <text x="254.80" y="272" text-anchor="middle" font-size="11" fill="#4b5f53">京东</text>
+        <text x="254.80" y="288" text-anchor="middle" font-size="10" fill="#7b8e82">7条</text>
+      <text x="382.00" y="272" text-anchor="middle" font-size="11" fill="#7d8d83">携程</text>
+        <rect x="470.20" y="131.41" width="78.00" height="116.59" rx="8" fill="#f39c12" />
+        <text x="509.20" y="123.41" text-anchor="middle" font-size="11" fill="#21352b">¥1435</text>
+        <text x="509.20" y="272" text-anchor="middle" font-size="11" fill="#4b5f53">同程</text>
+        <text x="509.20" y="288" text-anchor="middle" font-size="10" fill="#7b8e82">14条</text>
+      
+        <rect x="597.40" y="130.89" width="78.00" height="117.11" rx="8" fill="#0066ff" />
+        <text x="636.40" y="122.89" text-anchor="middle" font-size="11" fill="#21352b">¥1436</text>
+        <text x="636.40" y="272" text-anchor="middle" font-size="11" fill="#4b5f53">飞猪</text>
+        <text x="636.40" y="288" text-anchor="middle" font-size="10" fill="#7b8e82">36条</text>
+      </svg>
+      </article>
+    </section>
+
+    <section class="card obs">
+      <h2 class="chart-title">文字结论</h2>
+      <p>1. 两周内符合条件的样本共 <b>78</b> 条，若你的目标是尽量省钱，优先盯紧当日最低价波动并设置降价提醒。</p>
+      <p>2. 全周期最便宜日期：<b>2026-03-03（最低 ¥760）</b>，建议优先考虑该日前后 1-2 天的替代班次。</p>
+      <p>3. 报表中的“每日 Top10”已将五平台混合排序，可直接按价格对比同一航班在不同平台的差价。</p>
+    </section>
+
+    <section class="daily">
+      
+      <details class="day-card" open>
+        <summary>
+          <span>2026-02-18</span>
+          <span>符合条件 5 条</span>
+          <span>最低价 ¥1445</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>京东</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1445</td>
+        <td>河北</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1460</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1470</td>
+        <td>河北航</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1480</td>
+        <td>厦航</td>
+      </tr>
+    
+      <tr>
+        <td>5</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1520</td>
+        <td>南航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" open>
+        <summary>
+          <span>2026-02-19</span>
+          <span>符合条件 5 条</span>
+          <span>最低价 ¥1361</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1361</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>去哪儿</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1370</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1370</td>
+        <td>河北航</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1380</td>
+        <td>厦航</td>
+      </tr>
+    
+      <tr>
+        <td>5</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1410</td>
+        <td>南航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-02-20</span>
+          <span>符合条件 5 条</span>
+          <span>最低价 ¥1865</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>京东</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1865</td>
+        <td>河北</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1874</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1890</td>
+        <td>河北航</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1900</td>
+        <td>南航</td>
+      </tr>
+    
+      <tr>
+        <td>5</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1900</td>
+        <td>厦航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-02-21</span>
+          <span>符合条件 9 条</span>
+          <span>最低价 ¥1520</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>去哪儿</td>
+        <td>GJ8618</td>
+        <td>12:40 - 17:00</td>
+        <td>¥1520</td>
+        <td>长龙航空</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>去哪儿</td>
+        <td>HU2618</td>
+        <td>12:40 - 17:00</td>
+        <td>¥1520</td>
+        <td>新海航｜海南航空</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>去哪儿</td>
+        <td>TV2438</td>
+        <td>12:40 - 17:00</td>
+        <td>¥1520</td>
+        <td>西藏航空</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>去哪儿</td>
+        <td>EU7638</td>
+        <td>12:40 - 17:00</td>
+        <td>¥1540</td>
+        <td>成都航空</td>
+      </tr>
+    
+      <tr>
+        <td>5</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1569</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>6</td>
+        <td>去哪儿</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1580</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>7</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1580</td>
+        <td>南航</td>
+      </tr>
+    
+      <tr>
+        <td>8</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1580</td>
+        <td>河北航</td>
+      </tr>
+    
+      <tr>
+        <td>9</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1590</td>
+        <td>厦航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-02-22</span>
+          <span>符合条件 6 条</span>
+          <span>最低价 ¥2075</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>京东</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥2075</td>
+        <td>河北</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥2084</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>去哪儿</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥2100</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥2100</td>
+        <td>南航</td>
+      </tr>
+    
+      <tr>
+        <td>5</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥2100</td>
+        <td>厦航</td>
+      </tr>
+    
+      <tr>
+        <td>6</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥2100</td>
+        <td>河北航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-02-23</span>
+          <span>符合条件 4 条</span>
+          <span>最低价 ¥2084</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥2084</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥2100</td>
+        <td>南航</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥2100</td>
+        <td>厦航</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥2100</td>
+        <td>河北航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-02-24</span>
+          <span>符合条件 5 条</span>
+          <span>最低价 ¥1520</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>去哪儿</td>
+        <td>GJ8618</td>
+        <td>12:40 - 17:00</td>
+        <td>¥1520</td>
+        <td>长龙航空</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>去哪儿</td>
+        <td>HU2618</td>
+        <td>12:40 - 17:00</td>
+        <td>¥1520</td>
+        <td>新海航｜海南航空</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>去哪儿</td>
+        <td>TV2438</td>
+        <td>12:40 - 17:00</td>
+        <td>¥1520</td>
+        <td>西藏航空</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>京东</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1655</td>
+        <td>河北</td>
+      </tr>
+    
+      <tr>
+        <td>5</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1664</td>
+        <td>河北航空</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-02-25</span>
+          <span>符合条件 2 条</span>
+          <span>最低价 ¥1655</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>京东</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1655</td>
+        <td>河北</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1664</td>
+        <td>河北航空</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-02-26</span>
+          <span>符合条件 4 条</span>
+          <span>最低价 ¥1361</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1361</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1370</td>
+        <td>河北航</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1380</td>
+        <td>厦航</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1410</td>
+        <td>南航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-02-27</span>
+          <span>符合条件 4 条</span>
+          <span>最低价 ¥1147</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1147</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1150</td>
+        <td>河北航</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1270</td>
+        <td>厦航</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1310</td>
+        <td>南航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-02-28</span>
+          <span>符合条件 12 条</span>
+          <span>最低价 ¥950</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>去哪儿</td>
+        <td>GJ8618</td>
+        <td>12:40 - 17:00</td>
+        <td>¥950</td>
+        <td>长龙航空</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>去哪儿</td>
+        <td>HU2618</td>
+        <td>12:40 - 17:00</td>
+        <td>¥950</td>
+        <td>新海航｜海南航空</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>去哪儿</td>
+        <td>TV2438</td>
+        <td>12:40 - 17:00</td>
+        <td>¥950</td>
+        <td>西藏航空</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>去哪儿</td>
+        <td>EU7638</td>
+        <td>12:40 - 17:00</td>
+        <td>¥970</td>
+        <td>成都航空</td>
+      </tr>
+    
+      <tr>
+        <td>5</td>
+        <td>去哪儿</td>
+        <td>CZ7114</td>
+        <td>12:40 - 17:00</td>
+        <td>¥1010</td>
+        <td>南方航空</td>
+      </tr>
+    
+      <tr>
+        <td>6</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1044</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>7</td>
+        <td>去哪儿</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1050</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>8</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1050</td>
+        <td>河北航</td>
+      </tr>
+    
+      <tr>
+        <td>9</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1060</td>
+        <td>厦航</td>
+      </tr>
+    
+      <tr>
+        <td>10</td>
+        <td>去哪儿</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1100</td>
+        <td>南方航空</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-03-01</span>
+          <span>符合条件 4 条</span>
+          <span>最低价 ¥1043</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1043</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1050</td>
+        <td>河北航</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1060</td>
+        <td>厦航</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1100</td>
+        <td>南航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-03-02</span>
+          <span>符合条件 6 条</span>
+          <span>最低价 ¥898</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥898</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>去哪儿</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥900</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥900</td>
+        <td>河北航</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>京东</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1025</td>
+        <td>河北</td>
+      </tr>
+    
+      <tr>
+        <td>5</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1060</td>
+        <td>厦航</td>
+      </tr>
+    
+      <tr>
+        <td>6</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥1100</td>
+        <td>南航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+      <details class="day-card" >
+        <summary>
+          <span>2026-03-03</span>
+          <span>符合条件 7 条</span>
+          <span>最低价 ¥760</span>
+        </summary>
+        
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>平台</th><th>航班</th><th>时间</th><th>价格</th><th>航司</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td>1</td>
+        <td>去哪儿</td>
+        <td>GJ8618</td>
+        <td>12:40 - 17:00</td>
+        <td>¥760</td>
+        <td>长龙航空</td>
+      </tr>
+    
+      <tr>
+        <td>2</td>
+        <td>去哪儿</td>
+        <td>HU2618</td>
+        <td>12:40 - 17:00</td>
+        <td>¥760</td>
+        <td>新海航｜海南航空</td>
+      </tr>
+    
+      <tr>
+        <td>3</td>
+        <td>去哪儿</td>
+        <td>TV2438</td>
+        <td>12:40 - 17:00</td>
+        <td>¥760</td>
+        <td>西藏航空</td>
+      </tr>
+    
+      <tr>
+        <td>4</td>
+        <td>同程</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥833</td>
+        <td>河北航空</td>
+      </tr>
+    
+      <tr>
+        <td>5</td>
+        <td>飞猪</td>
+        <td>NS3606</td>
+        <td>12:05 - 14:55</td>
+        <td>¥840</td>
+        <td>河北航</td>
+      </tr>
+    
+      <tr>
+        <td>6</td>
+        <td>飞猪</td>
+        <td>MF7057</td>
+        <td>12:05 - 14:55</td>
+        <td>¥850</td>
+        <td>厦航</td>
+      </tr>
+    
+      <tr>
+        <td>7</td>
+        <td>飞猪</td>
+        <td>CZ1453</td>
+        <td>12:05 - 14:55</td>
+        <td>¥950</td>
+        <td>南航</td>
+      </tr>
+    </tbody>
+      </table>
+    </div>
+  
+      </details>
+    </section>
+
+    <section class="card">
+      <h2 class="chart-title">补充说明</h2>
+      <p style="margin: 0 0 8px; color: #2b3f35;">该补充模块汇总了抓取完整性、每日最低价摘要与执行建议，便于你直接决策。</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <span class="tag">补充生成时间：2026-02-17T11:21:52.807Z</span>
+        <span class="tag">原始报表生成时间：2026-02-17T11:07:43.587Z</span>
+      </div>
+    </section>
+
+    <section class="grid three">
+      <article class="card"><div class="k">最低价区间</div><div class="v">¥760 - ¥2084</div></article>
+      <article class="card"><div class="k">每日 Top10 平均条数</div><div class="v">5.4</div></article>
+      <article class="card"><div class="k">可直接下手日期（最低前5）</div><div class="v" style="font-size:22px">03-03 ¥760 / 03-02 ¥898 / 02-28 ¥950 / 03-01 ¥1043 / 02-27 ¥1147</div></article>
+    </section>
+
+    <section class="grid two">
+      <article class="card chart-card">
+        <h2 class="chart-title">每日最低价趋势（跨平台）</h2>
+        <svg viewBox="0 0 980 280" role="img" aria-label="每日最低价趋势"><line x1="56" y1="236.00" x2="964" y2="236.00" stroke="#d8e1da" stroke-width="1" /><text x="48" y="240.00" text-anchor="end" font-size="11" fill="#4f6458">¥730</text><line x1="56" y1="192.40" x2="964" y2="192.40" stroke="#d8e1da" stroke-width="1" /><text x="48" y="196.40" text-anchor="end" font-size="11" fill="#4f6458">¥1008</text><line x1="56" y1="148.80" x2="964" y2="148.80" stroke="#d8e1da" stroke-width="1" /><text x="48" y="152.80" text-anchor="end" font-size="11" fill="#4f6458">¥1286</text><line x1="56" y1="105.20" x2="964" y2="105.20" stroke="#d8e1da" stroke-width="1" /><text x="48" y="109.20" text-anchor="end" font-size="11" fill="#4f6458">¥1564</text><line x1="56" y1="61.60" x2="964" y2="61.60" stroke="#d8e1da" stroke-width="1" /><text x="48" y="65.60" text-anchor="end" font-size="11" fill="#4f6458">¥1842</text><line x1="56" y1="18.00" x2="964" y2="18.00" stroke="#d8e1da" stroke-width="1" /><text x="48" y="22.00" text-anchor="end" font-size="11" fill="#4f6458">¥2120</text><path d="M 56.00 123.86 L 125.85 137.04 L 195.69 57.99 L 265.54 112.10 L 335.38 25.06 L 405.23 23.65 L 475.08 112.10 L 544.92 90.93 L 614.77 137.04 L 684.62 170.60 L 754.46 201.50 L 824.31 186.91 L 894.15 209.65 L 964.00 231.29" fill="none" stroke="#146c43" stroke-width="2.6" /><circle cx="56.00" cy="123.86" r="3.5" fill="#146c43" /><circle cx="125.85" cy="137.04" r="3.5" fill="#146c43" /><circle cx="195.69" cy="57.99" r="3.5" fill="#146c43" /><circle cx="265.54" cy="112.10" r="3.5" fill="#146c43" /><circle cx="335.38" cy="25.06" r="3.5" fill="#146c43" /><circle cx="405.23" cy="23.65" r="3.5" fill="#146c43" /><circle cx="475.08" cy="112.10" r="3.5" fill="#146c43" /><circle cx="544.92" cy="90.93" r="3.5" fill="#146c43" /><circle cx="614.77" cy="137.04" r="3.5" fill="#146c43" /><circle cx="684.62" cy="170.60" r="3.5" fill="#146c43" /><circle cx="754.46" cy="201.50" r="3.5" fill="#146c43" /><circle cx="824.31" cy="186.91" r="3.5" fill="#146c43" /><circle cx="894.15" cy="209.65" r="3.5" fill="#146c43" /><circle cx="964.00" cy="231.29" r="3.5" fill="#146c43" /><text x="56.00" y="260" text-anchor="middle" font-size="10" fill="#587064">02-18</text><text x="125.85" y="260" text-anchor="middle" font-size="10" fill="#587064">02-19</text><text x="195.69" y="260" text-anchor="middle" font-size="10" fill="#587064">02-20</text><text x="265.54" y="260" text-anchor="middle" font-size="10" fill="#587064">02-21</text><text x="335.38" y="260" text-anchor="middle" font-size="10" fill="#587064">02-22</text><text x="405.23" y="260" text-anchor="middle" font-size="10" fill="#587064">02-23</text><text x="475.08" y="260" text-anchor="middle" font-size="10" fill="#587064">02-24</text><text x="544.92" y="260" text-anchor="middle" font-size="10" fill="#587064">02-25</text><text x="614.77" y="260" text-anchor="middle" font-size="10" fill="#587064">02-26</text><text x="684.62" y="260" text-anchor="middle" font-size="10" fill="#587064">02-27</text><text x="754.46" y="260" text-anchor="middle" font-size="10" fill="#587064">02-28</text><text x="824.31" y="260" text-anchor="middle" font-size="10" fill="#587064">03-01</text><text x="894.15" y="260" text-anchor="middle" font-size="10" fill="#587064">03-02</text><text x="964.00" y="260" text-anchor="middle" font-size="10" fill="#587064">03-03</text></svg>
+      </article>
+      <article class="card chart-card">
+        <h2 class="chart-title">每日 Top10 数据量</h2>
+        <svg viewBox="0 0 980 220" role="img" aria-label="每日Top10数量"><line x1="50" y1="182.00" x2="966" y2="182.00" stroke="#e1e8e2" stroke-width="1" /><line x1="50" y1="149.20" x2="966" y2="149.20" stroke="#e1e8e2" stroke-width="1" /><line x1="50" y1="116.40" x2="966" y2="116.40" stroke="#e1e8e2" stroke-width="1" /><line x1="50" y1="83.60" x2="966" y2="83.60" stroke="#e1e8e2" stroke-width="1" /><line x1="50" y1="50.80" x2="966" y2="50.80" stroke="#e1e8e2" stroke-width="1" /><line x1="50" y1="18.00" x2="966" y2="18.00" stroke="#e1e8e2" stroke-width="1" /><rect x="61.71" y="100.00" width="42.00" height="82.00" rx="6" fill="#e37239" /><text x="82.71" y="94.00" text-anchor="middle" font-size="10" fill="#32463a">5</text><text x="82.71" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-18</text><rect x="127.14" y="100.00" width="42.00" height="82.00" rx="6" fill="#e37239" /><text x="148.14" y="94.00" text-anchor="middle" font-size="10" fill="#32463a">5</text><text x="148.14" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-19</text><rect x="192.57" y="100.00" width="42.00" height="82.00" rx="6" fill="#e37239" /><text x="213.57" y="94.00" text-anchor="middle" font-size="10" fill="#32463a">5</text><text x="213.57" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-20</text><rect x="258.00" y="34.40" width="42.00" height="147.60" rx="6" fill="#e37239" /><text x="279.00" y="28.40" text-anchor="middle" font-size="10" fill="#32463a">9</text><text x="279.00" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-21</text><rect x="323.43" y="83.60" width="42.00" height="98.40" rx="6" fill="#e37239" /><text x="344.43" y="77.60" text-anchor="middle" font-size="10" fill="#32463a">6</text><text x="344.43" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-22</text><rect x="388.86" y="116.40" width="42.00" height="65.60" rx="6" fill="#e37239" /><text x="409.86" y="110.40" text-anchor="middle" font-size="10" fill="#32463a">4</text><text x="409.86" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-23</text><rect x="454.29" y="100.00" width="42.00" height="82.00" rx="6" fill="#e37239" /><text x="475.29" y="94.00" text-anchor="middle" font-size="10" fill="#32463a">5</text><text x="475.29" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-24</text><rect x="519.71" y="149.20" width="42.00" height="32.80" rx="6" fill="#e37239" /><text x="540.71" y="143.20" text-anchor="middle" font-size="10" fill="#32463a">2</text><text x="540.71" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-25</text><rect x="585.14" y="116.40" width="42.00" height="65.60" rx="6" fill="#e37239" /><text x="606.14" y="110.40" text-anchor="middle" font-size="10" fill="#32463a">4</text><text x="606.14" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-26</text><rect x="650.57" y="116.40" width="42.00" height="65.60" rx="6" fill="#e37239" /><text x="671.57" y="110.40" text-anchor="middle" font-size="10" fill="#32463a">4</text><text x="671.57" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-27</text><rect x="716.00" y="18.00" width="42.00" height="164.00" rx="6" fill="#e37239" /><text x="737.00" y="12.00" text-anchor="middle" font-size="10" fill="#32463a">10</text><text x="737.00" y="202" text-anchor="middle" font-size="10" fill="#5f766a">02-28</text><rect x="781.43" y="116.40" width="42.00" height="65.60" rx="6" fill="#e37239" /><text x="802.43" y="110.40" text-anchor="middle" font-size="10" fill="#32463a">4</text><text x="802.43" y="202" text-anchor="middle" font-size="10" fill="#5f766a">03-01</text><rect x="846.86" y="83.60" width="42.00" height="98.40" rx="6" fill="#e37239" /><text x="867.86" y="77.60" text-anchor="middle" font-size="10" fill="#32463a">6</text><text x="867.86" y="202" text-anchor="middle" font-size="10" fill="#5f766a">03-02</text><rect x="912.29" y="67.20" width="42.00" height="114.80" rx="6" fill="#e37239" /><text x="933.29" y="61.20" text-anchor="middle" font-size="10" fill="#32463a">7</text><text x="933.29" y="202" text-anchor="middle" font-size="10" fill="#5f766a">03-03</text></svg>
+      </article>
+    </section>
+
+    <section class="card">
+      <h2 class="chart-title">平台覆盖与抓取稳定性（补充）</h2>
+      <div class="table-wrap">
+        <table class="supplement-table">
+          <thead><tr><th>平台</th><th>抓取成功天数</th><th>有符合条件数据天数</th><th>解析到的航班总数</th><th>失败日期</th></tr></thead>
+          <tbody>
+            <tr><td>去哪儿</td><td class="ok">14/14</td><td>7/14</td><td>211</td><td>-</td></tr>
+            <tr><td>京东</td><td class="bad">7/14</td><td>7/14</td><td>28</td><td><span class="bad">2026-02-19、2026-02-21、2026-02-23、2026-02-26、2026-02-27、2026-03-01、2026-03-03</span></td></tr>
+            <tr><td>携程</td><td class="ok">14/14</td><td>0/14</td><td>8</td><td>-</td></tr>
+            <tr><td>同程</td><td class="ok">14/14</td><td>14/14</td><td>61</td><td>-</td></tr>
+            <tr><td>飞猪</td><td class="ok">14/14</td><td>12/14</td><td>397</td><td>-</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="chart-title">每日最低价摘要（可直接参考）</h2>
+      <div class="table-wrap">
+        <table class="supplement-table">
+          <thead><tr><th>日期</th><th>最低价</th><th>平台</th><th>航班</th><th>时间</th></tr></thead>
+          <tbody>
+            <tr><td>2026-02-18</td><td>¥1445</td><td>京东</td><td>NS3606</td><td>12:05-14:55</td></tr>
+            <tr><td>2026-02-19</td><td>¥1361</td><td>同程</td><td>NS3606</td><td>12:05-14:55</td></tr>
+            <tr><td>2026-02-20</td><td>¥1865</td><td>京东</td><td>NS3606</td><td>12:05-14:55</td></tr>
+            <tr><td>2026-02-21</td><td>¥1520</td><td>去哪儿</td><td>GJ8618</td><td>12:40-17:00</td></tr>
+            <tr><td>2026-02-22</td><td>¥2075</td><td>京东</td><td>NS3606</td><td>12:05-14:55</td></tr>
+            <tr><td>2026-02-23</td><td>¥2084</td><td>同程</td><td>NS3606</td><td>12:05-14:55</td></tr>
+            <tr><td>2026-02-24</td><td>¥1520</td><td>去哪儿</td><td>GJ8618</td><td>12:40-17:00</td></tr>
+            <tr><td>2026-02-25</td><td>¥1655</td><td>京东</td><td>NS3606</td><td>12:05-14:55</td></tr>
+            <tr><td>2026-02-26</td><td>¥1361</td><td>同程</td><td>NS3606</td><td>12:05-14:55</td></tr>
+            <tr><td>2026-02-27</td><td>¥1147</td><td>同程</td><td>NS3606</td><td>12:05-14:55</td></tr>
+            <tr><td>2026-02-28</td><td>¥950</td><td>去哪儿</td><td>GJ8618</td><td>12:40-17:00</td></tr>
+            <tr><td>2026-03-01</td><td>¥1043</td><td>同程</td><td>NS3606</td><td>12:05-14:55</td></tr>
+            <tr><td>2026-03-02</td><td>¥898</td><td>同程</td><td>NS3606</td><td>12:05-14:55</td></tr>
+            <tr><td>2026-03-03</td><td>¥760</td><td>去哪儿</td><td>GJ8618</td><td>12:40-17:00</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card obs">
+      <h2 class="chart-title">执行建议</h2>
+      <p>1. 优先关注 <b>2026-03-03、2026-03-02、2026-02-28、2026-03-01、2026-02-27</b> 这些低价日，先锁定可退改签政策更优的平台再支付。</p>
+      <p>2. 对同一航班号建议至少比价 2-3 个平台，历史上常见同航班差价在数十元到百元级。</p>
+      <p>3. 携程本轮返回反爬静态页（非航班列表 DOM），如需更完整覆盖可再做人工交互补抓。</p>
+    </section>
+
+    <footer class="footer">生成时间：2026-02-17T11:07:43.587Z ｜ 数据由 browser-cli 自动抓取并解析</footer>
+  </main>
+</body>
+</html>

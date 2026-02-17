@@ -28,6 +28,15 @@ browser-cli snapshot
 browser-cli click e1
 ```
 
+## CLI/Plugin Maintenance Rules
+
+- If CLI source changes, rebuild and reinstall globally before verification:
+  - `cd cli-tools`
+  - `sudo npm run build`
+  - `sudo npm install -g /path/to/cli-tools`
+- If `plugins/chrome/*` changes, reload extension via `gui-vision-automation` on `chrome://extensions/`.
+- After plugin reload, always verify with `browser-cli server status`.
+
 ## Command Reference
 
 ### Server Management
@@ -159,6 +168,22 @@ Execute predefined scripts for common tasks (limited by CSP, no arbitrary code e
 | `download-image --url <url>` | Download image by URL |
 | `download-image --largest` | Download largest image on page |
 | `download-image --filename <name>` | Specify download filename |
+
+### Flight Helpers
+
+| Command | Description |
+|---------|-------------|
+| `flight code --city <name>` | Lookup city IATA by Chinese/English alias |
+| `flight code --iata <code>` | Reverse lookup city by IATA |
+| `flight url --platform <p> --from <IATA> --to <IATA> --date <YYYY-MM-DD>` | Build result URL for one platform |
+| `flight query --platform <p\\|all> --from <IATA> --to <IATA> --date <YYYY-MM-DD> ...` | Query one/all platforms and return structured JSON |
+
+### City Code References
+
+- Human-readable reference: `browser-cli/references/city-codes.cn.md`
+- Machine-readable source: `browser-cli/references/city-codes.cn.json`
+- CLI runtime copy: `cli-tools/src/browser-cli/data/city-codes.cn.json`
+- Default matching strategy: `aliases -> city_zh/city_en -> iata`
 
 ## Element Reference (`<ref>`)
 

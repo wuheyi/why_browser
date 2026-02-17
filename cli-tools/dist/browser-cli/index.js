@@ -16,6 +16,7 @@ import { registerScrollCommands } from './commands/scroll.js';
 import { registerNavigateCommands } from './commands/navigate.js';
 import { registerTabCommands } from './commands/tabs.js';
 import { registerInfoCommands } from './commands/info.js';
+import { registerFlightCommands } from './commands/flight.js';
 const program = new Command();
 const HELP_TEXT = `
 Browser DOM automation CLI tool via Chrome Extension.
@@ -95,6 +96,12 @@ Commands by Category:
     get-box <ref>                 Get element bounding box
     is-visible <ref>              Check element visibility
 
+  Flight Helpers:
+    flight code --city <name>     Lookup city IATA code by city alias
+    flight code --iata <code>     Reverse lookup city by IATA
+    flight url --platform <p> ... Build result URL for one platform
+    flight query --platform all ... Query/aggregate flights in JSON
+
 Element Reference (<ref>):
   Use element references from 'snapshot' output, e.g., "@e1", "e1", "e2", etc.
   Or use CSS selectors directly, e.g., "#submit-btn", ".nav-link"
@@ -110,6 +117,8 @@ Examples:
   browser-cli wait --selector ".loaded"       # Wait for element
   browser-cli tabs                            # List all tabs
   browser-cli get-text e10                    # Get text of element
+  browser-cli flight code --city 杭州          # City alias -> IATA
+  browser-cli flight url --platform ctrip --from HGH --to INC --date 2026-02-21
 
 Output:
   All commands output JSON for easy parsing:
@@ -136,5 +145,6 @@ registerScrollCommands(program);
 registerNavigateCommands(program);
 registerTabCommands(program);
 registerInfoCommands(program);
+registerFlightCommands(program);
 program.parse();
 //# sourceMappingURL=index.js.map

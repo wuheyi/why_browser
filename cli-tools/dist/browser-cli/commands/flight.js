@@ -1,0 +1,1062 @@
+/**
+ * Flight helper commands
+ */
+import { executeCommand } from '../websocket/client.js';
+import { outputSuccess, outputError } from '../utils/output.js';
+import cityCodesJson from '../data/city-codes.cn.json' with { type: 'json' };
+const PLATFORM_LABEL = {
+    qunar: '去哪儿',
+    jd: '京东',
+    ctrip: '携程',
+    tongcheng: '同程',
+    fliggy: '飞猪'
+};
+const ALL_PLATFORMS = ['qunar', 'jd', 'ctrip', 'tongcheng', 'fliggy'];
+const METRO_PREFERRED_CODES = new Set(['BJS', 'SHA', 'WUH']);
+const cityCodeData = cityCodesJson;
+const rawCityRecords = Array.isArray(cityCodeData.records) ? cityCodeData.records : [];
+const cityRecords = rawCityRecords
+    .map(normalizeCityRecord)
+    .filter((record) => record.iata.length === 3)
+    .sort((a, b) => a.iata.localeCompare(b.iata));
+const cityByIata = new Map();
+const cityByAlias = new Map();
+for (const record of cityRecords) {
+    if (!cityByIata.has(record.iata)) {
+        cityByIata.set(record.iata, record);
+    }
+    else {
+        const existing = cityByIata.get(record.iata);
+        if (existing && !existing.cityZh && record.cityZh) {
+            cityByIata.set(record.iata, record);
+        }
+    }
+    const aliases = new Set();
+    aliases.add(record.iata);
+    if (record.cityZh)
+        aliases.add(record.cityZh);
+    if (record.cityEn)
+        aliases.add(record.cityEn);
+    for (const alias of record.aliases)
+        aliases.add(alias);
+    for (const alias of aliases) {
+        const key = normalizeAlias(alias);
+        if (!key)
+            continue;
+        const list = cityByAlias.get(key) || [];
+        if (!list.some((item) => item.iata === record.iata)) {
+            list.push(record);
+            cityByAlias.set(key, list);
+        }
+    }
+}
+function normalizeCityRecord(input) {
+    const iata = safeString(input.iata).toUpperCase();
+    const cityZh = safeString(input.city_zh);
+    const cityEn = safeString(input.city_en);
+    const airportEn = safeString(input.airport_en);
+    const aliasesRaw = Array.isArray(input.aliases) ? input.aliases : [];
+    const aliases = [...new Set(aliasesRaw.map((value) => safeString(value)).filter(Boolean))];
+    return { iata, cityZh, cityEn, airportEn, aliases };
+}
+function safeString(value) {
+    return typeof value === 'string' ? value.trim() : '';
+}
+function normalizeAlias(input) {
+    return input.trim().toLowerCase().replace(/\s+/g, '');
+}
+function isPlatformKey(input) {
+    return ALL_PLATFORMS.includes(input);
+}
+function isValidIata(value) {
+    return /^[A-Za-z0-9]{3}$/.test(value);
+}
+function isValidDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
+        return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.getTime());
+}
+function isValidTime(value) {
+    if (!/^\d{2}:\d{2}$/.test(value))
+        return false;
+    const [hours, minutes] = value.split(':').map((part) => Number.parseInt(part, 10));
+    return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
+}
+function toMinutes(value) {
+    if (!isValidTime(value))
+        return -1;
+    const [hours, minutes] = value.split(':').map((part) => Number.parseInt(part, 10));
+    return hours * 60 + minutes;
+}
+function inWindow(time, start, end) {
+    const value = toMinutes(time);
+    const startValue = toMinutes(start);
+    const endValue = toMinutes(end);
+    if (value < 0 || startValue < 0 || endValue < 0)
+        return false;
+    return value >= startValue && value <= endValue;
+}
+function stripTags(html) {
+    return html
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+function sliceByToken(input, token) {
+    const positions = [];
+    let index = input.indexOf(token);
+    while (index !== -1) {
+        positions.push(index);
+        index = input.indexOf(token, index + token.length);
+    }
+    return positions.map((start, idx) => {
+        const end = idx + 1 < positions.length ? positions[idx + 1] : input.length;
+        return input.slice(start, end);
+    });
+}
+function dedupeFlights(rows) {
+    const map = new Map();
+    for (const row of rows) {
+        const key = `${row.platform}|${row.flight_no}|${row.departure_time}|${row.arrival_time}`;
+        const current = map.get(key);
+        if (!current || current.price_tax_included > row.price_tax_included) {
+            map.set(key, row);
+        }
+    }
+    return [...map.values()];
+}
+function lookupByIata(iata) {
+    return cityByIata.get(iata.toUpperCase());
+}
+function lookupByCity(input) {
+    const queryRaw = input.trim();
+    const queryNorm = normalizeAlias(queryRaw);
+    const candidates = cityByAlias.get(queryNorm) || [];
+    const scored = candidates.map((record) => {
+        let score = 0;
+        if (normalizeAlias(record.cityZh) === queryNorm && queryNorm)
+            score += 40;
+        if (normalizeAlias(record.cityEn) === queryNorm && queryNorm)
+            score += 30;
+        if (record.aliases.some((alias) => normalizeAlias(alias) === queryNorm))
+            score += 20;
+        if (normalizeAlias(record.iata) === queryNorm)
+            score += 15;
+        if (METRO_PREFERRED_CODES.has(record.iata))
+            score += 5;
+        if (record.cityZh === queryRaw)
+            score += 5;
+        return { record, score };
+    });
+    scored.sort((a, b) => {
+        if (b.score !== a.score)
+            return b.score - a.score;
+        return a.record.iata.localeCompare(b.record.iata);
+    });
+    return scored.map((item) => item.record);
+}
+function selectPlatforms(value) {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'all')
+        return [...ALL_PLATFORMS];
+    if (isPlatformKey(normalized))
+        return [normalized];
+    throw new Error(`Invalid --platform value: ${value}`);
+}
+function buildRouteContext(fromIata, toIata, date) {
+    const fromInfo = lookupByIata(fromIata);
+    const toInfo = lookupByIata(toIata);
+    return {
+        fromIata,
+        toIata,
+        date,
+        fromCityZh: fromInfo?.cityZh || '',
+        toCityZh: toInfo?.cityZh || '',
+        fromCityName: fromInfo?.cityEn || fromIata,
+        toCityName: toInfo?.cityEn || toIata
+    };
+}
+function buildPlatformUrl(platform, context) {
+    const warnings = [];
+    if (platform === 'ctrip') {
+        return {
+            url: `https://flights.ctrip.com/online/list/oneway-${context.fromIata.toLowerCase()}-${context.toIata.toLowerCase()}?depdate=${context.date}`,
+            warnings
+        };
+    }
+    if (platform === 'qunar') {
+        const from = encodeURIComponent(context.fromCityZh || context.fromCityName || context.fromIata);
+        const to = encodeURIComponent(context.toCityZh || context.toCityName || context.toIata);
+        return {
+            url: `https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=${from}&searchArrivalAirport=${to}&searchDepartureTime=${context.date}&startSearch=true`,
+            warnings
+        };
+    }
+    if (platform === 'tongcheng') {
+        return {
+            url: `https://www.ly.com/flights/itinerary/oneway/${context.fromIata}-${context.toIata}?date=${context.date}`,
+            warnings
+        };
+    }
+    if (platform === 'fliggy') {
+        const fromCode = context.fromIata === 'XIY' ? 'SIA' : context.fromIata;
+        const toCode = context.toIata;
+        const fromName = encodeURIComponent(context.fromCityZh || context.fromCityName || context.fromIata);
+        const toName = encodeURIComponent(context.toCityZh || context.toCityName || context.toIata);
+        if (context.fromIata === 'XIY') {
+            warnings.push('Fliggy depCity for XIY switched to SIA due route compatibility.');
+        }
+        return {
+            url: `https://sjipiao.fliggy.com/flight_search_result.htm?tripType=0&depCity=${fromCode}&arrCity=${toCode}&depDate=${context.date}&depCityName=${fromName}&arrCityName=${toName}`,
+            warnings
+        };
+    }
+    return {
+        url: 'https://jipiao.m.jd.com/flightList',
+        warnings: ['JD result page is stateful. URL alone may not reflect route/date without popup selections.']
+    };
+}
+async function runBrowserAction(action, params = {}) {
+    const response = await executeCommand(action, params);
+    if (!response.success) {
+        throw new Error(response.error || `${action} failed`);
+    }
+    if (!response.data || typeof response.data !== 'object') {
+        return {};
+    }
+    return response.data;
+}
+function normalizeRef(ref) {
+    const trimmed = ref.trim();
+    if (/^@e\d+$/i.test(trimmed))
+        return trimmed.slice(1).toLowerCase();
+    if (/^ref=e\d+$/i.test(trimmed))
+        return trimmed.slice(4).toLowerCase();
+    return trimmed.toLowerCase();
+}
+function refOrSelector(target) {
+    const trimmed = target.trim();
+    if (/^(@e\d+|e\d+|ref=e\d+)$/i.test(trimmed)) {
+        return { ref: normalizeRef(trimmed) };
+    }
+    return { selector: target };
+}
+async function navigate(url) {
+    await runBrowserAction('navigate', { url });
+}
+async function waitMs(ms) {
+    await runBrowserAction('wait', { ms });
+}
+async function getUrl() {
+    const data = await runBrowserAction('getPageInfo', { type: 'url' });
+    return typeof data.url === 'string' ? data.url : '';
+}
+async function getTitle() {
+    const data = await runBrowserAction('getPageInfo', { type: 'title' });
+    return typeof data.title === 'string' ? data.title : '';
+}
+async function getCount(selector) {
+    const data = await runBrowserAction('getCount', { selector });
+    const count = data.count;
+    return typeof count === 'number' ? count : 0;
+}
+async function getHtml(selector, outer = true) {
+    const data = await runBrowserAction('getHtml', { selector, outer });
+    return typeof data.html === 'string' ? data.html : '';
+}
+async function getText(selector) {
+    const data = await runBrowserAction('getText', { selector });
+    return typeof data.text === 'string' ? data.text : '';
+}
+async function click(target) {
+    await runBrowserAction('click', refOrSelector(target));
+}
+async function fill(target, text) {
+    await runBrowserAction('fill', { ...refOrSelector(target), text });
+}
+async function snapshot(options = {}) {
+    const payload = {
+        interactive: options.interactive ?? true,
+        compact: options.compact ?? true,
+        depth: options.depth ?? 6,
+        selector: options.selector || '',
+        maxRefs: options.maxRefs ?? 80,
+        maxChars: options.maxChars ?? 12000,
+        cursor: options.cursor ?? false,
+        inView: options.fullPage === true ? false : undefined
+    };
+    const data = await runBrowserAction('snapshot', payload);
+    return typeof data.snapshot === 'string' ? data.snapshot : '';
+}
+async function getPageMeta() {
+    const [url, title] = await Promise.all([
+        getUrl().catch(() => ''),
+        getTitle().catch(() => '')
+    ]);
+    return { url, title };
+}
+function parseCtrip(html) {
+    const rows = [];
+    const segments = sliceByToken(html, '<div class="flight-item domestic');
+    for (const segment of segments) {
+        const flightNo = (segment.match(/\b([A-Z]{2}\d{3,4})\b/) || [])[1] || '';
+        const times = [...segment.matchAll(/<div class="time">(\d{2}:\d{2})/g)].map((match) => match[1]);
+        const price = Number((segment.match(/<dfn>¥<\/dfn>(\d+)/) || [])[1]);
+        const airline = (segment.match(/airlineName[^>]*>([^<]+)/) || [])[1] ||
+            (segment.match(/alt="([^"]+)"/) || [])[1] ||
+            '';
+        const direct = !/(arrow-transfer|transfer-duration|transfer-city|经停|中转|通程)/i.test(`${segment} ${stripTags(segment)}`);
+        if (flightNo && times.length >= 2 && Number.isFinite(price)) {
+            rows.push({
+                platform: 'ctrip',
+                platform_name: PLATFORM_LABEL.ctrip,
+                airline: airline.trim(),
+                flight_no: flightNo,
+                departure_time: times[0],
+                arrival_time: times[1],
+                price_tax_included: price,
+                currency: 'CNY',
+                direct
+            });
+        }
+    }
+    return dedupeFlights(rows);
+}
+function parseTongcheng(html) {
+    const rows = [];
+    const segments = sliceByToken(html, 'class="flight-item"');
+    for (const segment of segments) {
+        if (!segment.includes('flight-item-name'))
+            continue;
+        const title = (segment.match(/class="flight-item-name"[^>]*>([^<]+)/) || [])[1] || '';
+        const flightNo = (title.match(/\b([A-Z]{2}\d{3,4})\b/) || [])[1] || '';
+        const times = [...segment.matchAll(/<strong[^>]*>(\d{2}:\d{2})<\/strong>/g)].map((match) => match[1]);
+        const price = Number((segment.match(/¥\s*(\d+)/) || [])[1]);
+        const direct = !/(经停|中转|转机)/.test(stripTags(segment));
+        if (flightNo && times.length >= 2 && Number.isFinite(price)) {
+            rows.push({
+                platform: 'tongcheng',
+                platform_name: PLATFORM_LABEL.tongcheng,
+                airline: title.replace(flightNo, '').trim(),
+                flight_no: flightNo,
+                departure_time: times[0],
+                arrival_time: times[1],
+                price_tax_included: price,
+                currency: 'CNY',
+                direct
+            });
+        }
+    }
+    return dedupeFlights(rows);
+}
+function parseFliggy(html) {
+    const rows = [];
+    const segments = sliceByToken(html, 'J_FlightItem');
+    for (const segment of segments) {
+        const flightNo = (segment.match(/\b([A-Z]{2}\d{3,4})\b/) || [])[1] || '';
+        const times = [...segment.matchAll(/\b(\d{2}:\d{2})\b/g)].map((match) => match[1]);
+        const price = Number((segment.match(/class="J_FlightListPrice">(\d+)</) || [])[1]) ||
+            Number((segment.match(/¥\s*(\d+)/) || [])[1]);
+        const airline = (segment.match(/class="J_line J_TestFlight">([^<]+)</) || [])[1] || '';
+        const direct = !/(transferItem|经停|中转|转机|中转组合)/.test(`${segment} ${stripTags(segment)}`);
+        if (flightNo && times.length >= 2 && Number.isFinite(price)) {
+            rows.push({
+                platform: 'fliggy',
+                platform_name: PLATFORM_LABEL.fliggy,
+                airline: airline.replace(flightNo, '').trim(),
+                flight_no: flightNo,
+                departure_time: times[0],
+                arrival_time: times[1],
+                price_tax_included: price,
+                currency: 'CNY',
+                direct
+            });
+        }
+    }
+    return dedupeFlights(rows);
+}
+function parseQunar(html) {
+    const rows = [];
+    const segments = sliceByToken(html, '<div class="b-airfly"');
+    for (const segment of segments) {
+        const flightNo = (segment.match(/<span class="n"[^>]*>([A-Z]{2}\d{3,4})<\/span>/) || [])[1] ||
+            (segment.match(/\b([A-Z]{2}\d{3,4})\b/) || [])[1] ||
+            '';
+        const times = [...segment.matchAll(/<h2[^>]*>(\d{2}:\d{2})<\/h2>/g)].map((match) => match[1]);
+        const price = Number((segment.match(/aria-label="报价：(\d+)元/) || [])[1]) ||
+            Number((segment.match(/class="fix_price" title="(\d+)"/) || [])[1]);
+        const airline = (segment.match(/class="air-logo"[^>]*title="([^"]+)"/) || [])[1] || '';
+        const direct = !/(经停|中转|转机|停留\d+小时|转机时间)/.test(stripTags(segment));
+        if (flightNo && times.length >= 2 && Number.isFinite(price)) {
+            rows.push({
+                platform: 'qunar',
+                platform_name: PLATFORM_LABEL.qunar,
+                airline: airline.trim(),
+                flight_no: flightNo,
+                departure_time: times[0],
+                arrival_time: times[1],
+                price_tax_included: price,
+                currency: 'CNY',
+                direct
+            });
+        }
+    }
+    return dedupeFlights(rows);
+}
+function parseJdFromSnapshot(snapshotText) {
+    const rows = [];
+    const lines = snapshotText.split('\n');
+    for (const line of lines) {
+        const matched = line.match(/- generic "([^"]+)" \[ref=@e\d+\]/);
+        if (!matched)
+            continue;
+        const text = matched[1];
+        const flightNo = (text.match(/\b([A-Z]{2}\d{3,4})\b/) || [])[1] || '';
+        if (!flightNo)
+            continue;
+        const times = [...text.matchAll(/\b(\d{2}:\d{2})\b/g)].map((item) => item[1]);
+        if (times.length < 2)
+            continue;
+        const prices = [...text.matchAll(/¥\s*(\d+)/g)].map((item) => Number(item[1]));
+        if (!prices.length)
+            continue;
+        const airlineMatch = text.match(/已省\s*\d+\s*([^\s]+?)([A-Z]{2}\d{3,4})/);
+        const direct = !/(经停|中转|转机)/.test(text);
+        rows.push({
+            platform: 'jd',
+            platform_name: PLATFORM_LABEL.jd,
+            airline: airlineMatch ? airlineMatch[1].trim() : '',
+            flight_no: flightNo,
+            departure_time: times[0],
+            arrival_time: times[1],
+            price_tax_included: prices[prices.length - 1],
+            currency: 'CNY',
+            direct
+        });
+    }
+    return dedupeFlights(rows);
+}
+function findRefFromSnapshot(snapshotText, predicate) {
+    const lines = snapshotText.split('\n');
+    for (const line of lines) {
+        if (!line.includes('[ref=@'))
+            continue;
+        if (!predicate(line))
+            continue;
+        const ref = (line.match(/\[ref=@(e\d+)\]/) || [])[1];
+        if (ref)
+            return ref;
+    }
+    return null;
+}
+function findRefByGenericText(snapshotText, matcher) {
+    return findRefFromSnapshot(snapshotText, (line) => {
+        const matched = line.match(/- generic "([^"]+)" \[ref=@e\d+\]/);
+        if (!matched)
+            return false;
+        return matcher(matched[1], line);
+    });
+}
+function pickCityResultRef(snapshotText, cityName) {
+    return findRefByGenericText(snapshotText, (text, line) => {
+        return line.includes(`城市 ${cityName}`) || text.includes(cityName);
+    });
+}
+function pickJdDateRef(date, snapshotText) {
+    const day = Number.parseInt(date.slice(-2), 10);
+    if (!Number.isFinite(day))
+        return null;
+    const dayToken = String(day);
+    const lines = snapshotText.split('\n');
+    for (const line of lines) {
+        const matched = line.match(/- generic "([^"]+)" \[ref=@(e\d+)\]/);
+        if (!matched)
+            continue;
+        const text = matched[1].trim();
+        if (line.includes('[nth='))
+            continue;
+        if (text === dayToken || text.endsWith(` ${dayToken}`) || text.includes(`休 ${dayToken}`)) {
+            return matched[2];
+        }
+    }
+    return null;
+}
+function filterFlights(rows, start, end, directOnly, top) {
+    const filtered = rows.filter((row) => {
+        if (directOnly && !row.direct)
+            return false;
+        if (!inWindow(row.departure_time, start, end))
+            return false;
+        return Number.isFinite(row.price_tax_included);
+    });
+    filtered.sort((a, b) => a.price_tax_included - b.price_tax_included);
+    return filtered.slice(0, top);
+}
+async function attemptWithRetries(attempts) {
+    const logs = [];
+    let lastError = '';
+    let lastUrl = '';
+    let lastTitle = '';
+    for (let index = 0; index < attempts.length; index += 1) {
+        const attemptNo = index + 1;
+        try {
+            const result = await attempts[index]();
+            const flights = dedupeFlights(result.flights);
+            lastUrl = result.url || lastUrl;
+            lastTitle = result.title || lastTitle;
+            logs.push({
+                attempt: attemptNo,
+                ok: flights.length > 0,
+                method: result.method,
+                url: result.url,
+                title: result.title,
+                flights: flights.length,
+                error: flights.length > 0 ? undefined : 'No flights parsed'
+            });
+            if (flights.length > 0) {
+                return {
+                    ok: true,
+                    flights,
+                    logs,
+                    last_url: result.url,
+                    last_title: result.title
+                };
+            }
+            lastError = 'No flights parsed';
+        }
+        catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            lastError = message;
+            logs.push({
+                attempt: attemptNo,
+                ok: false,
+                error: message
+            });
+        }
+    }
+    return {
+        ok: false,
+        flights: [],
+        logs,
+        error: lastError || 'Platform extraction failed',
+        last_url: lastUrl,
+        last_title: lastTitle
+    };
+}
+async function fetchCtrip(context) {
+    const { url } = buildPlatformUrl('ctrip', context);
+    return attemptWithRetries([
+        async () => {
+            await navigate(url);
+            await waitMs(6500);
+            const html = await getHtml('.flight-list', true).catch(async () => getHtml('body', true));
+            const meta = await getPageMeta();
+            return {
+                method: 'result-url + .flight-list',
+                url: meta.url,
+                title: meta.title,
+                flights: parseCtrip(html)
+            };
+        },
+        async () => {
+            await navigate(url);
+            await waitMs(3000);
+            await snapshot({ fullPage: true, maxChars: 120000, maxRefs: 400, interactive: false, compact: false });
+            const html = await getHtml('body', true);
+            const meta = await getPageMeta();
+            return {
+                method: 'retry1 body-wide',
+                url: meta.url,
+                title: meta.title,
+                flights: parseCtrip(html)
+            };
+        },
+        async () => {
+            await navigate(url);
+            await waitMs(5000);
+            const html = await getHtml('body', true);
+            const bodyText = await getText('body').catch(() => '');
+            const flights = parseCtrip(html).filter((row) => bodyText.includes(row.flight_no));
+            const meta = await getPageMeta();
+            return {
+                method: 'retry2 reload+body',
+                url: meta.url,
+                title: meta.title,
+                flights
+            };
+        }
+    ]);
+}
+async function fetchTongcheng(context) {
+    const { url } = buildPlatformUrl('tongcheng', context);
+    return attemptWithRetries([
+        async () => {
+            await navigate(url);
+            await waitMs(6500);
+            const html = await getHtml('.dataListContainer', true).catch(async () => getHtml('body', true));
+            const meta = await getPageMeta();
+            return {
+                method: 'result-url + .dataListContainer',
+                url: meta.url,
+                title: meta.title,
+                flights: parseTongcheng(html)
+            };
+        },
+        async () => {
+            await waitMs(3000);
+            await snapshot({ fullPage: true, maxChars: 120000, maxRefs: 400, interactive: false, compact: false });
+            const html = await getHtml('body', true);
+            const meta = await getPageMeta();
+            return {
+                method: 'retry1 body-wide',
+                url: meta.url,
+                title: meta.title,
+                flights: parseTongcheng(html)
+            };
+        },
+        async () => {
+            await navigate(url);
+            await waitMs(5000);
+            const html = await getHtml('body', true);
+            const meta = await getPageMeta();
+            return {
+                method: 'retry2 reload+body',
+                url: meta.url,
+                title: meta.title,
+                flights: parseTongcheng(html)
+            };
+        }
+    ]);
+}
+async function fetchFliggy(context) {
+    const { url } = buildPlatformUrl('fliggy', context);
+    return attemptWithRetries([
+        async () => {
+            await navigate(url);
+            await waitMs(7000);
+            const html = await getHtml('body', true);
+            const meta = await getPageMeta();
+            return {
+                method: 'result-url + body parse',
+                url: meta.url,
+                title: meta.title,
+                flights: parseFliggy(html)
+            };
+        },
+        async () => {
+            await waitMs(3000);
+            await snapshot({ fullPage: true, maxChars: 120000, maxRefs: 400, interactive: false, compact: false });
+            const html = await getHtml('body', true);
+            const meta = await getPageMeta();
+            return {
+                method: 'retry1 body-wide',
+                url: meta.url,
+                title: meta.title,
+                flights: parseFliggy(html)
+            };
+        },
+        async () => {
+            await navigate('https://www.fliggy.com/?tab=flight&_er_static=true');
+            await waitMs(5000);
+            await navigate(url);
+            await waitMs(7000);
+            const html = await getHtml('body', true);
+            const meta = await getPageMeta();
+            return {
+                method: 'retry2 home->result-url',
+                url: meta.url,
+                title: meta.title,
+                flights: parseFliggy(html)
+            };
+        }
+    ]);
+}
+async function fetchQunar(context) {
+    const { url } = buildPlatformUrl('qunar', context);
+    return attemptWithRetries([
+        async () => {
+            await navigate(url);
+            await waitMs(7000);
+            let html = await getHtml('.m-airfly-lst', true).catch(async () => getHtml('body', true));
+            let flights = parseQunar(html);
+            const hasPage2 = (await getCount('a[data-pager-pageno="2"]').catch(() => 0)) > 0;
+            if (hasPage2) {
+                await click('a[data-pager-pageno="2"]');
+                await waitMs(2500);
+                html = await getHtml('.m-airfly-lst', true).catch(async () => getHtml('body', true));
+                flights = flights.concat(parseQunar(html));
+            }
+            const meta = await getPageMeta();
+            return {
+                method: 'result-url + m-airfly-lst (+pager)',
+                url: meta.url,
+                title: meta.title,
+                flights
+            };
+        },
+        async () => {
+            await waitMs(3000);
+            await snapshot({ fullPage: true, maxChars: 120000, maxRefs: 400, interactive: false, compact: false });
+            const html = await getHtml('body', true);
+            const meta = await getPageMeta();
+            return {
+                method: 'retry1 body-wide',
+                url: meta.url,
+                title: meta.title,
+                flights: parseQunar(html)
+            };
+        },
+        async () => {
+            await navigate(url);
+            await waitMs(5000);
+            const html = await getHtml('body', true);
+            const meta = await getPageMeta();
+            return {
+                method: 'retry2 reload+body',
+                url: meta.url,
+                title: meta.title,
+                flights: parseQunar(html)
+            };
+        }
+    ]);
+}
+async function fetchJd(context) {
+    const depInput = context.fromCityZh || context.fromCityName || context.fromIata;
+    const arrInput = context.toCityZh || context.toCityName || context.toIata;
+    return attemptWithRetries([
+        async () => {
+            await navigate('https://jipiao.m.jd.com/');
+            await waitMs(6000);
+            let snap = await snapshot({ fullPage: true, maxChars: 30000 });
+            let depRef = findRefByGenericText(snap, (text) => text.trim() === depInput);
+            if (!depRef)
+                depRef = 'e2';
+            await click(depRef);
+            await waitMs(1800);
+            await fill("input[placeholder='城市/机场/中英文或拼音']", depInput);
+            await waitMs(1400);
+            snap = await snapshot({ fullPage: true, maxChars: 32000 });
+            const depSelect = pickCityResultRef(snap, depInput);
+            if (!depSelect)
+                throw new Error(`JD departure city row not found: ${depInput}`);
+            await click(depSelect);
+            await waitMs(2200);
+            snap = await snapshot({ fullPage: true, maxChars: 30000 });
+            let arrRef = findRefByGenericText(snap, (text) => text.trim() === arrInput);
+            if (!arrRef)
+                arrRef = 'e4';
+            await click(arrRef);
+            await waitMs(1800);
+            await fill("input[placeholder='城市/机场/中英文或拼音']", arrInput);
+            await waitMs(1400);
+            snap = await snapshot({ fullPage: true, maxChars: 32000 });
+            const arrSelect = pickCityResultRef(snap, arrInput);
+            if (!arrSelect)
+                throw new Error(`JD arrival city row not found: ${arrInput}`);
+            await click(arrSelect);
+            await waitMs(2200);
+            snap = await snapshot({ fullPage: true, maxChars: 30000 });
+            const searchRef = findRefFromSnapshot(snap, (line) => line.includes('button "飞机票查询"')) ||
+                'e10';
+            await click(searchRef);
+            await waitMs(8500);
+            snap = await snapshot({ fullPage: true, maxChars: 36000 });
+            const moreDateRef = findRefByGenericText(snap, (text) => text.includes('更多 日期') || text.includes('更多日期'));
+            if (moreDateRef) {
+                await click(moreDateRef);
+                await waitMs(2300);
+                const calendar = await snapshot({ fullPage: true, maxChars: 52000 });
+                const dateRef = pickJdDateRef(context.date, calendar);
+                if (dateRef) {
+                    await click(dateRef);
+                    await waitMs(8500);
+                }
+            }
+            const finalSnapshot = await snapshot({ fullPage: true, maxChars: 38000 });
+            const meta = await getPageMeta();
+            return {
+                method: 'home city popup + flightList more-date',
+                url: meta.url,
+                title: meta.title,
+                flights: parseJdFromSnapshot(finalSnapshot)
+            };
+        },
+        async () => {
+            await waitMs(2500);
+            const broadSnapshot = await snapshot({
+                fullPage: true,
+                maxChars: 120000,
+                maxRefs: 400,
+                interactive: false,
+                compact: false
+            });
+            const meta = await getPageMeta();
+            return {
+                method: 'retry1 broad snapshot',
+                url: meta.url,
+                title: meta.title,
+                flights: parseJdFromSnapshot(broadSnapshot)
+            };
+        },
+        async () => {
+            await navigate('https://jipiao.m.jd.com/flightList');
+            await waitMs(7000);
+            const listSnapshot = await snapshot({ fullPage: true, maxChars: 38000 });
+            const meta = await getPageMeta();
+            return {
+                method: 'retry2 direct flightList parse',
+                url: meta.url,
+                title: meta.title,
+                flights: parseJdFromSnapshot(listSnapshot)
+            };
+        }
+    ]);
+}
+async function fetchPlatform(platform, context) {
+    if (platform === 'qunar')
+        return fetchQunar(context);
+    if (platform === 'jd')
+        return fetchJd(context);
+    if (platform === 'ctrip')
+        return fetchCtrip(context);
+    if (platform === 'tongcheng')
+        return fetchTongcheng(context);
+    return fetchFliggy(context);
+}
+function toPlatformStatus(platform, outcome, qualifiedFlights) {
+    return {
+        platform,
+        platform_name: PLATFORM_LABEL[platform],
+        success: outcome.ok,
+        attempts: outcome.logs.length,
+        parsed_flights: outcome.flights.length,
+        qualified_flights: qualifiedFlights,
+        last_url: outcome.last_url,
+        last_title: outcome.last_title,
+        error: outcome.ok ? undefined : outcome.error,
+        attempt_logs: outcome.logs
+    };
+}
+function formatCityRecord(record) {
+    return {
+        iata: record.iata,
+        city_zh: record.cityZh || null,
+        city_en: record.cityEn || null,
+        airport_en: record.airportEn || null,
+        aliases: record.aliases
+    };
+}
+export function registerFlightCommands(program) {
+    const flight = program
+        .command('flight')
+        .description('Flight helpers: city code lookup, URL generation, and multi-platform query');
+    flight
+        .command('code')
+        .description('Lookup city code by city name/alias or reverse lookup by IATA')
+        .option('--city <name>', 'City name or alias (Chinese/English)')
+        .option('--iata <code>', 'IATA code')
+        .action(async (options) => {
+        try {
+            const hasCity = typeof options.city === 'string' && options.city.trim().length > 0;
+            const hasIata = typeof options.iata === 'string' && options.iata.trim().length > 0;
+            if ((hasCity && hasIata) || (!hasCity && !hasIata)) {
+                outputError('Use either --city or --iata (exactly one).');
+                return;
+            }
+            if (hasCity && options.city) {
+                const matches = lookupByCity(options.city);
+                if (!matches.length) {
+                    outputError(`No city code match found for city: ${options.city}`);
+                    return;
+                }
+                outputSuccess({
+                    query: { city: options.city },
+                    primary: formatCityRecord(matches[0]),
+                    matched: matches.slice(0, 10).map(formatCityRecord),
+                    total_matches: matches.length,
+                    dataset_version: cityCodeData.version || null
+                });
+                return;
+            }
+            const iata = options.iata.trim().toUpperCase();
+            if (!isValidIata(iata)) {
+                outputError(`Invalid IATA code: ${options.iata}`);
+                return;
+            }
+            const found = lookupByIata(iata);
+            if (!found) {
+                outputError(`No city info found for IATA: ${iata}`);
+                return;
+            }
+            outputSuccess({
+                query: { iata },
+                result: formatCityRecord(found),
+                dataset_version: cityCodeData.version || null
+            });
+        }
+        catch (error) {
+            outputError(error instanceof Error ? error.message : String(error));
+        }
+    });
+    flight
+        .command('url')
+        .description('Build result-page URL for a flight platform')
+        .requiredOption('--platform <platform>', 'qunar | jd | ctrip | tongcheng | fliggy')
+        .requiredOption('--from <iata>', 'Departure IATA code')
+        .requiredOption('--to <iata>', 'Arrival IATA code')
+        .requiredOption('--date <YYYY-MM-DD>', 'Departure date')
+        .action(async (options) => {
+        try {
+            const platformInput = options.platform.trim().toLowerCase();
+            if (!isPlatformKey(platformInput)) {
+                outputError(`Invalid platform: ${options.platform}`);
+                return;
+            }
+            const from = options.from.trim().toUpperCase();
+            const to = options.to.trim().toUpperCase();
+            const date = options.date.trim();
+            if (!isValidIata(from)) {
+                outputError(`Invalid --from IATA: ${options.from}`);
+                return;
+            }
+            if (!isValidIata(to)) {
+                outputError(`Invalid --to IATA: ${options.to}`);
+                return;
+            }
+            if (!isValidDate(date)) {
+                outputError(`Invalid --date value: ${options.date}`);
+                return;
+            }
+            const context = buildRouteContext(from, to, date);
+            const built = buildPlatformUrl(platformInput, context);
+            outputSuccess({
+                platform: platformInput,
+                platform_name: PLATFORM_LABEL[platformInput],
+                from_iata: from,
+                to_iata: to,
+                date,
+                from_city_zh: context.fromCityZh || null,
+                to_city_zh: context.toCityZh || null,
+                url: built.url,
+                warnings: built.warnings
+            });
+        }
+        catch (error) {
+            outputError(error instanceof Error ? error.message : String(error));
+        }
+    });
+    flight
+        .command('query')
+        .description('Query flights across one or all platforms and return JSON ranking')
+        .requiredOption('--from <iata>', 'Departure IATA code')
+        .requiredOption('--to <iata>', 'Arrival IATA code')
+        .requiredOption('--date <YYYY-MM-DD>', 'Departure date')
+        .option('--platform <platform>', 'qunar | jd | ctrip | tongcheng | fliggy | all', 'all')
+        .option('--start <HH:mm>', 'Departure time window start', '00:00')
+        .option('--end <HH:mm>', 'Departure time window end', '23:59')
+        .option('--direct-only', 'Only keep direct flights')
+        .option('--top <n>', 'Top N flights after sort/filter', '10')
+        .option('--sort <mode>', 'Sort mode (only total_price_asc is supported)', 'total_price_asc')
+        .option('--output <format>', 'Output format (only json is supported)', 'json')
+        .option('--continue-on-error', 'Continue when one platform fails')
+        .action(async (options) => {
+        try {
+            const from = options.from.trim().toUpperCase();
+            const to = options.to.trim().toUpperCase();
+            const date = options.date.trim();
+            const start = options.start.trim();
+            const end = options.end.trim();
+            const top = Number.parseInt(options.top, 10);
+            const directOnly = options.directOnly === true;
+            const continueOnError = options.continueOnError === true;
+            if (!isValidIata(from)) {
+                outputError(`Invalid --from IATA: ${options.from}`);
+                return;
+            }
+            if (!isValidIata(to)) {
+                outputError(`Invalid --to IATA: ${options.to}`);
+                return;
+            }
+            if (!isValidDate(date)) {
+                outputError(`Invalid --date value: ${options.date}`);
+                return;
+            }
+            if (!isValidTime(start) || !isValidTime(end)) {
+                outputError('Invalid time window, expected HH:mm for --start/--end.');
+                return;
+            }
+            if (toMinutes(start) > toMinutes(end)) {
+                outputError('--start must be earlier than or equal to --end.');
+                return;
+            }
+            if (!Number.isFinite(top) || top <= 0) {
+                outputError('Invalid --top value. It must be a positive integer.');
+                return;
+            }
+            if (options.sort !== 'total_price_asc') {
+                outputError('Only --sort total_price_asc is supported.');
+                return;
+            }
+            if (options.output !== 'json') {
+                outputError('Only --output json is supported.');
+                return;
+            }
+            const selectedPlatforms = selectPlatforms(options.platform);
+            const context = buildRouteContext(from, to, date);
+            const warnings = [];
+            if (!context.fromCityZh) {
+                warnings.push(`No Chinese city alias found for ${from}; fallbacks may reduce platform accuracy.`);
+            }
+            if (!context.toCityZh) {
+                warnings.push(`No Chinese city alias found for ${to}; fallbacks may reduce platform accuracy.`);
+            }
+            const mergedFlights = [];
+            const platformStatus = {};
+            for (const platform of selectedPlatforms) {
+                const urlHints = buildPlatformUrl(platform, context);
+                warnings.push(...urlHints.warnings.map((item) => `[${platform}] ${item}`));
+                const outcome = await fetchPlatform(platform, context);
+                const qualifiedFlights = filterFlights(outcome.flights, start, end, directOnly, outcome.flights.length || 1_000_000).length;
+                platformStatus[platform] = toPlatformStatus(platform, outcome, qualifiedFlights);
+                if (outcome.ok) {
+                    mergedFlights.push(...outcome.flights);
+                }
+                else {
+                    warnings.push(`[${platform}] ${outcome.error || 'platform extraction failed'}`);
+                    if (!continueOnError) {
+                        outputError(`[${platform}] ${outcome.error || 'platform extraction failed'} (use --continue-on-error to continue)`);
+                        return;
+                    }
+                }
+            }
+            const finalResults = filterFlights(dedupeFlights(mergedFlights), start, end, directOnly, top);
+            outputSuccess({
+                query: {
+                    platform: options.platform,
+                    from_iata: from,
+                    to_iata: to,
+                    date,
+                    start,
+                    end,
+                    direct_only: directOnly,
+                    top,
+                    sort: 'total_price_asc',
+                    output: 'json',
+                    continue_on_error: continueOnError
+                },
+                results: finalResults,
+                platform_status: platformStatus,
+                warnings
+            });
+        }
+        catch (error) {
+            outputError(error instanceof Error ? error.message : String(error));
+        }
+    });
+}
+//# sourceMappingURL=flight.js.map
