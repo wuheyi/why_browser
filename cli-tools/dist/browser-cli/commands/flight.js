@@ -65,6 +65,28 @@ function safeString(value) {
 function normalizeAlias(input) {
     return input.trim().toLowerCase().replace(/\s+/g, '');
 }
+function normalizeComparableText(input) {
+    return input.replace(/\s+/g, '').toLowerCase();
+}
+function hasOrderedTokens(source, left, right) {
+    const s = normalizeComparableText(source);
+    const l = normalizeComparableText(left);
+    const r = normalizeComparableText(right);
+    if (!l || !r)
+        return false;
+    const leftIdx = s.indexOf(l);
+    if (leftIdx < 0)
+        return false;
+    const rightIdx = s.indexOf(r, leftIdx + l.length);
+    return rightIdx >= 0;
+}
+function assertJdRoute(meta, context) {
+    const fromName = context.fromCityZh || context.fromCityName || context.fromIata;
+    const toName = context.toCityZh || context.toCityName || context.toIata;
+    if (hasOrderedTokens(meta.title, fromName, toName))
+        return;
+    throw new Error(`JD route mismatch: expected ${fromName}->${toName}, got title: ${meta.title}`);
+}
 function isPlatformKey(input) {
     return ALL_PLATFORMS.includes(input);
 }
@@ -314,11 +336,13 @@ async function getPageMeta() {
 }
 function parseCtrip(html) {
     const rows = [];
-    const segments = sliceByToken(html, '<div class="flight-item domestic');
+    const segments = sliceByToken(html, 'class="flight-item');
     for (const segment of segments) {
-        const flightNo = (segment.match(/\b([A-Z]{2}\d{3,4})\b/) || [])[1] || '';
-        const times = [...segment.matchAll(/<div class="time">(\d{2}:\d{2})/g)].map((match) => match[1]);
-        const price = Number((segment.match(/<dfn>¥<\/dfn>(\d+)/) || [])[1]);
+        const flightNo = (segment.match(/\b([A-Z0-9]{2}\d{3,4})\b/) || [])[1] || '';
+        const times = [...segment.matchAll(/class="time[^"]*">(\d{2}:\d{2})/g)].map((match) => match[1]);
+        const price = Number((segment.match(/<dfn>¥<\/dfn>\s*(\d+)/) || [])[1]) ||
+            Number((segment.match(/class="price[^"]*"[^>]*>[\s\S]{0,120}?<dfn>¥<\/dfn>\s*(\d+)/) || [])[1]) ||
+            Number((segment.match(/¥\s*(\d{2,5})/) || [])[1]);
         const airline = (segment.match(/airlineName[^>]*>([^<]+)/) || [])[1] ||
             (segment.match(/alt="([^"]+)"/) || [])[1] ||
             '';
@@ -346,7 +370,7 @@ function parseTongcheng(html) {
         if (!segment.includes('flight-item-name'))
             continue;
         const title = (segment.match(/class="flight-item-name"[^>]*>([^<]+)/) || [])[1] || '';
-        const flightNo = (title.match(/\b([A-Z]{2}\d{3,4})\b/) || [])[1] || '';
+        const flightNo = (title.match(/\b([A-Z0-9]{2}\d{3,4})\b/) || [])[1] || '';
         const times = [...segment.matchAll(/<strong[^>]*>(\d{2}:\d{2})<\/strong>/g)].map((match) => match[1]);
         const price = Number((segment.match(/¥\s*(\d+)/) || [])[1]);
         const direct = !/(经停|中转|转机)/.test(stripTags(segment));
@@ -370,7 +394,7 @@ function parseFliggy(html) {
     const rows = [];
     const segments = sliceByToken(html, 'J_FlightItem');
     for (const segment of segments) {
-        const flightNo = (segment.match(/\b([A-Z]{2}\d{3,4})\b/) || [])[1] || '';
+        const flightNo = (segment.match(/\b([A-Z0-9]{2}\d{3,4})\b/) || [])[1] || '';
         const times = [...segment.matchAll(/\b(\d{2}:\d{2})\b/g)].map((match) => match[1]);
         const price = Number((segment.match(/class="J_FlightListPrice">(\d+)</) || [])[1]) ||
             Number((segment.match(/¥\s*(\d+)/) || [])[1]);
@@ -396,9 +420,12 @@ function parseQunar(html) {
     const rows = [];
     const segments = sliceByToken(html, '<div class="b-airfly"');
     for (const segment of segments) {
-        const flightNo = (segment.match(/<span class="n"[^>]*>([A-Z]{2}\d{3,4})<\/span>/) || [])[1] ||
-            (segment.match(/\b([A-Z]{2}\d{3,4})\b/) || [])[1] ||
-            '';
+        const standardFlightNo = (segment.match(/<span class="n"[^>]*>([A-Z0-9]{2}\d{3,4})<\/span>/) || [])[1] ||
+            (segment.match(/\b([A-Z0-9]{2}\d{3,4})\b/) || [])[1];
+        const fallbackFlightNo = [...segment.matchAll(/\b([A-Z0-9]{5,8})\b/g)]
+            .map((match) => match[1])
+            .find((code) => /[A-Z]/.test(code) && /\d/.test(code)) || '';
+        const flightNo = standardFlightNo || fallbackFlightNo;
         const times = [...segment.matchAll(/<h2[^>]*>(\d{2}:\d{2})<\/h2>/g)].map((match) => match[1]);
         const price = Number((segment.match(/aria-label="报价：(\d+)元/) || [])[1]) ||
             Number((segment.match(/class="fix_price" title="(\d+)"/) || [])[1]);
@@ -428,7 +455,7 @@ function parseJdFromSnapshot(snapshotText) {
         if (!matched)
             continue;
         const text = matched[1];
-        const flightNo = (text.match(/\b([A-Z]{2}\d{3,4})\b/) || [])[1] || '';
+        const flightNo = (text.match(/\b([A-Z0-9]{2}\d{3,4})\b/) || [])[1] || '';
         if (!flightNo)
             continue;
         const times = [...text.matchAll(/\b(\d{2}:\d{2})\b/g)].map((item) => item[1]);
@@ -437,7 +464,7 @@ function parseJdFromSnapshot(snapshotText) {
         const prices = [...text.matchAll(/¥\s*(\d+)/g)].map((item) => Number(item[1]));
         if (!prices.length)
             continue;
-        const airlineMatch = text.match(/已省\s*\d+\s*([^\s]+?)([A-Z]{2}\d{3,4})/);
+        const airlineMatch = text.match(/已省\s*\d+\s*([^\s]+?)([A-Z0-9]{2}\d{3,4})/);
         const direct = !/(经停|中转|转机)/.test(text);
         rows.push({
             platform: 'jd',
@@ -566,6 +593,12 @@ async function fetchCtrip(context) {
         async () => {
             await navigate(url);
             await waitMs(6500);
+            for (let retry = 0; retry < 4; retry += 1) {
+                const count = await getCount('.flight-item').catch(() => 0);
+                if (count > 0)
+                    break;
+                await waitMs(1500);
+            }
             const mergedRows = [];
             const collectRows = async () => {
                 const listHtml = await getHtml('.flight-list', true).catch(() => '');
@@ -578,8 +611,8 @@ async function fetchCtrip(context) {
             await collectRows();
             let previousCount = await getCount('.flight-item').catch(() => 0);
             let stableRounds = 0;
-            for (let index = 0; index < 4; index += 1) {
-                await scrollDown(3000);
+            for (let index = 0; index < 6; index += 1) {
+                await scrollDown(3200);
                 await waitMs(1800);
                 await collectRows();
                 const currentCount = await getCount('.flight-item').catch(() => previousCount);
@@ -593,12 +626,19 @@ async function fetchCtrip(context) {
                 if (stableRounds >= 2)
                     break;
             }
+            let flights = dedupeFlights(mergedRows);
+            if (!flights.length) {
+                const bodyHtml = await getHtml('body', true).catch(() => '');
+                if (bodyHtml) {
+                    flights = parseCtrip(bodyHtml);
+                }
+            }
             const meta = await getPageMeta();
             return {
                 method: 'result-url + lazy-load scroll + merged captures',
                 url: meta.url,
                 title: meta.title,
-                flights: dedupeFlights(mergedRows)
+                flights
             };
         },
         async () => {
@@ -618,14 +658,27 @@ async function fetchCtrip(context) {
             await navigate(url);
             await waitMs(5000);
             const html = await getHtml('body', true);
-            const bodyText = await getText('body').catch(() => '');
-            const flights = parseCtrip(html).filter((row) => bodyText.includes(row.flight_no));
+            const flights = parseCtrip(html);
             const meta = await getPageMeta();
             return {
                 method: 'retry2 reload+body',
                 url: meta.url,
                 title: meta.title,
                 flights
+            };
+        },
+        async () => {
+            await navigate('https://flights.ctrip.com/');
+            await waitMs(4500);
+            await navigate(url);
+            await waitMs(7000);
+            const html = await getHtml('body', true);
+            const meta = await getPageMeta();
+            return {
+                method: 'retry3 home->result-url',
+                url: meta.url,
+                title: meta.title,
+                flights: parseCtrip(html)
             };
         }
     ]);
@@ -720,18 +773,40 @@ async function fetchQunar(context) {
         async () => {
             await navigate(url);
             await waitMs(7000);
+            for (let retry = 0; retry < 4; retry += 1) {
+                const rowCount = await getCount('div.b-airfly').catch(() => 0);
+                if (rowCount > 0)
+                    break;
+                await waitMs(1500);
+            }
             let html = await getHtml('.m-airfly-lst', true).catch(async () => getHtml('body', true));
             let flights = parseQunar(html);
-            const hasPage2 = (await getCount('a[data-pager-pageno="2"]').catch(() => 0)) > 0;
-            if (hasPage2) {
-                await click('a[data-pager-pageno="2"]');
+            let pagerHtml = '';
+            for (let retry = 0; retry < 4; retry += 1) {
+                pagerHtml = await getHtml('.m-page', true).catch(() => '');
+                if (pagerHtml.includes('data-pager-pageno='))
+                    break;
+                await waitMs(1200);
+            }
+            const pageNumbers = [...pagerHtml.matchAll(/data-pager-pageno="(\d+)"/g)]
+                .map((match) => Number.parseInt(match[1], 10))
+                .filter((pageNo) => Number.isFinite(pageNo) && pageNo >= 2)
+                .sort((a, b) => a - b);
+            for (const pageNo of pageNumbers) {
+                await click(`a[data-pager-pageno="${pageNo}"]`);
                 await waitMs(2500);
+                for (let retry = 0; retry < 3; retry += 1) {
+                    const rowCount = await getCount('div.b-airfly').catch(() => 0);
+                    if (rowCount > 0)
+                        break;
+                    await waitMs(1200);
+                }
                 html = await getHtml('.m-airfly-lst', true).catch(async () => getHtml('body', true));
                 flights = flights.concat(parseQunar(html));
             }
             const meta = await getPageMeta();
             return {
-                method: 'result-url + m-airfly-lst (+pager)',
+                method: 'result-url + m-airfly-lst (+all-pagers)',
                 url: meta.url,
                 title: meta.title,
                 flights
@@ -771,10 +846,15 @@ async function fetchJd(context) {
             await navigate('https://jipiao.m.jd.com/');
             await waitMs(6000);
             let snap = await snapshot({ fullPage: true, maxChars: 30000 });
-            let depRef = findRefByGenericText(snap, (text) => text.trim() === depInput);
-            if (!depRef)
-                depRef = 'e2';
-            await click(depRef);
+            try {
+                await click('e2');
+            }
+            catch {
+                const depRef = findRefByGenericText(snap, (text) => text.trim() === depInput);
+                if (!depRef)
+                    throw new Error('JD departure field not found');
+                await click(depRef);
+            }
             await waitMs(1800);
             await fill("input[placeholder='城市/机场/中英文或拼音']", depInput);
             await waitMs(1400);
@@ -785,10 +865,15 @@ async function fetchJd(context) {
             await click(depSelect);
             await waitMs(2200);
             snap = await snapshot({ fullPage: true, maxChars: 30000 });
-            let arrRef = findRefByGenericText(snap, (text) => text.trim() === arrInput);
-            if (!arrRef)
-                arrRef = 'e4';
-            await click(arrRef);
+            try {
+                await click('e4');
+            }
+            catch {
+                const arrRef = findRefByGenericText(snap, (text) => text.trim() === arrInput);
+                if (!arrRef)
+                    throw new Error('JD arrival field not found');
+                await click(arrRef);
+            }
             await waitMs(1800);
             await fill("input[placeholder='城市/机场/中英文或拼音']", arrInput);
             await waitMs(1400);
@@ -817,6 +902,7 @@ async function fetchJd(context) {
             }
             const finalSnapshot = await snapshot({ fullPage: true, maxChars: 38000 });
             const meta = await getPageMeta();
+            assertJdRoute(meta, context);
             return {
                 method: 'home city popup + flightList more-date',
                 url: meta.url,
@@ -834,11 +920,15 @@ async function fetchJd(context) {
                 compact: false
             });
             const meta = await getPageMeta();
+            const flights = parseJdFromSnapshot(broadSnapshot);
+            if (flights.length > 0) {
+                assertJdRoute(meta, context);
+            }
             return {
                 method: 'retry1 broad snapshot',
                 url: meta.url,
                 title: meta.title,
-                flights: parseJdFromSnapshot(broadSnapshot)
+                flights
             };
         },
         async () => {
@@ -846,11 +936,15 @@ async function fetchJd(context) {
             await waitMs(7000);
             const listSnapshot = await snapshot({ fullPage: true, maxChars: 38000 });
             const meta = await getPageMeta();
+            const flights = parseJdFromSnapshot(listSnapshot);
+            if (flights.length > 0) {
+                assertJdRoute(meta, context);
+            }
             return {
                 method: 'retry2 direct flightList parse',
                 url: meta.url,
                 title: meta.title,
-                flights: parseJdFromSnapshot(listSnapshot)
+                flights
             };
         }
     ]);

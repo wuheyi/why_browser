@@ -1,1 +1,1 @@
-{"version":3,"file":"flight.d.ts","sourceRoot":"","sources":["../../../src/browser-cli/commands/flight.ts"],"names":[],"mappings":"AAAA;;GAEG;AAEH,OAAO,EAAE,OAAO,EAAE,MAAM,WAAW,CAAC;AAkjCpC,wBAAgB,sBAAsB,CAAC,OAAO,EAAE,OAAO,GAAG,IAAI,CAoP7D"}
+{"version":3,"file":"flight.d.ts","sourceRoot":"","sources":["../../../src/browser-cli/commands/flight.ts"],"names":[],"mappings":"AAAA;;GAEG;AAEH,OAAO,EAAE,OAAO,EAAE,MAAM,WAAW,CAAC;AAgpCpC,wBAAgB,sBAAsB,CAAC,OAAO,EAAE,OAAO,GAAG,IAAI,CAoP7D"}
