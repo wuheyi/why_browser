@@ -1,0 +1,140 @@
+{
+  "generatedAt": "2026-02-17T06:15:52.621Z",
+  "results": [
+    {
+      "task": {
+        "id": 7,
+        "from": "重庆",
+        "to": "银川",
+        "date": "2026-03-07",
+        "timeStart": "12:00",
+        "timeEnd": "16:00"
+      },
+      "runAt": "2026-02-17T06:14:42.703Z",
+      "platformStats": {
+        "去哪儿": {
+          "parsedFlights": 35,
+          "attempts": [
+            {
+              "attempt": 1,
+              "ok": true,
+              "method": "result-url + m-airfly-lst (+pager)",
+              "url": "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=%E9%87%8D%E5%BA%86&searchArrivalAirport=%E9%93%B6%E5%B7%9D&searchDepartureTime=2026-03-07&startSearch=true",
+              "title": "【去哪儿网】机票查询,特价机票,打折飞机票-去哪儿网Qunar.com",
+              "flights": 35
+            }
+          ],
+          "ok": true,
+          "qualifiedFlights": 3
+        },
+        "京东": {
+          "parsedFlights": 2,
+          "attempts": [
+            {
+              "attempt": 1,
+              "ok": true,
+              "method": "home city popup + flightList more-date",
+              "url": "https://jipiao.m.jd.com/flightList",
+              "title": "重庆 - 银川",
+              "flights": 2
+            }
+          ],
+          "ok": true,
+          "qualifiedFlights": 1
+        },
+        "携程": {
+          "parsedFlights": 3,
+          "attempts": [
+            {
+              "attempt": 1,
+              "ok": true,
+              "method": "result-url + .flight-list",
+              "url": "https://flights.ctrip.com/online/list/oneway-ckg-inc?depdate=2026-03-07",
+              "title": "重庆到银川机票查询预订-重庆飞银川特价机票价格-携程飞机票",
+              "flights": 3
+            }
+          ],
+          "ok": true,
+          "qualifiedFlights": 0
+        },
+        "同程": {
+          "parsedFlights": 2,
+          "attempts": [
+            {
+              "attempt": 1,
+              "ok": true,
+              "method": "result-url + .dataListContainer",
+              "url": "https://www.ly.com/flights/itinerary/oneway/CKG-INC?date=2026-03-07",
+              "title": "重庆到银川机票预订 - 重庆到银川机票预约 - 同程机票预订",
+              "flights": 2
+            }
+          ],
+          "ok": true,
+          "qualifiedFlights": 1
+        },
+        "飞猪": {
+          "parsedFlights": 33,
+          "attempts": [
+            {
+              "attempt": 1,
+              "ok": true,
+              "method": "result-url + body parse",
+              "url": "https://sjipiao.fliggy.com/flight_search_result.htm?tripType=0&depCity=CKG&arrCity=INC&depDate=2026-03-07&depCityName=%E9%87%8D%E5%BA%86&arrCityName=%E9%93%B6%E5%B7%9D",
+              "title": "重庆到银川机票预订，重庆到银川特价机票，重庆到银川航班查询预订【飞猪国内机票】",
+              "flights": 33
+            }
+          ],
+          "ok": true,
+          "qualifiedFlights": 0
+        }
+      },
+      "top10": [
+        {
+          "platform": "同程",
+          "airline": "新海航｜海南航空",
+          "flightNo": "HU7271",
+          "depTime": "15:20",
+          "arrTime": "17:20",
+          "price": 499,
+          "direct": true
+        },
+        {
+          "platform": "去哪儿",
+          "airline": "新海航｜海南航空",
+          "flightNo": "HU7271",
+          "depTime": "15:20",
+          "arrTime": "17:20",
+          "price": 500,
+          "direct": true
+        },
+        {
+          "platform": "京东",
+          "airline": "新海航|海南航空",
+          "flightNo": "HU7271",
+          "depTime": "15:20",
+          "arrTime": "17:20",
+          "price": 515,
+          "direct": true
+        },
+        {
+          "platform": "去哪儿",
+          "airline": "新海航｜西部航空",
+          "flightNo": "PN7271",
+          "depTime": "15:20",
+          "arrTime": "17:20",
+          "price": 620,
+          "direct": true
+        },
+        {
+          "platform": "去哪儿",
+          "airline": "长龙航空",
+          "flightNo": "GJ3661",
+          "depTime": "15:20",
+          "arrTime": "17:20",
+          "price": 800,
+          "direct": true
+        }
+      ]
+    }
+  ]
+}

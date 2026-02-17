@@ -1,0 +1,180 @@
+{
+  "task": {
+    "id": 1,
+    "from": "杭州",
+    "to": "银川",
+    "date": "2026-02-21",
+    "timeStart": "06:00",
+    "timeEnd": "09:00"
+  },
+  "runAt": "2026-02-17T05:42:45.622Z",
+  "platformStats": {
+    "去哪儿": {
+      "parsedFlights": 32,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + m-airfly-lst (+pager)",
+          "url": "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=%E6%9D%AD%E5%B7%9E&searchArrivalAirport=%E9%93%B6%E5%B7%9D&searchDepartureTime=2026-02-21&startSearch=true",
+          "title": "【去哪儿网】机票查询,特价机票,打折飞机票-去哪儿网Qunar.com",
+          "flights": 32
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 17
+    },
+    "京东": {
+      "parsedFlights": 5,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "home city popup + flightList more-date",
+          "url": "https://jipiao.m.jd.com/flightList",
+          "title": "杭州 - 银川",
+          "flights": 5
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 3
+    },
+    "携程": {
+      "parsedFlights": 3,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + .flight-list",
+          "url": "https://flights.ctrip.com/online/list/oneway-hgh-inc?depdate=2026-02-21",
+          "title": "杭州到银川机票查询预订-杭州飞银川特价机票价格-携程飞机票",
+          "flights": 3
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 3
+    },
+    "同程": {
+      "parsedFlights": 5,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + .dataListContainer",
+          "url": "https://www.ly.com/flights/itinerary/oneway/HGH-INC?date=2026-02-21",
+          "title": "杭州到银川机票预订 - 杭州到银川机票预约 - 同程机票预订",
+          "flights": 5
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 3
+    },
+    "飞猪": {
+      "parsedFlights": 46,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + body parse",
+          "url": "https://sjipiao.fliggy.com/flight_search_result.htm?tripType=0&depCity=HGH&arrCity=INC&depDate=2026-02-21&depCityName=%E6%9D%AD%E5%B7%9E&arrCityName=%E9%93%B6%E5%B7%9D",
+          "title": "杭州到银川机票预订，杭州到银川特价机票，杭州到银川航班查询预订【飞猪国内机票】",
+          "flights": 46
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 14
+    }
+  },
+  "top10": [
+    {
+      "platform": "京东",
+      "airline": "长龙航",
+      "flightNo": "GJ8963",
+      "depTime": "06:35",
+      "arrTime": "09:40",
+      "price": 735,
+      "direct": true
+    },
+    {
+      "platform": "京东",
+      "airline": "长龙航",
+      "flightNo": "GJ8697",
+      "depTime": "08:30",
+      "arrTime": "11:35",
+      "price": 735,
+      "direct": true
+    },
+    {
+      "platform": "同程",
+      "airline": "河北航空",
+      "flightNo": "NS3605",
+      "depTime": "08:25",
+      "arrTime": "11:15",
+      "price": 737,
+      "direct": true
+    },
+    {
+      "platform": "去哪儿",
+      "airline": "河北航空",
+      "flightNo": "NS3605",
+      "depTime": "08:25",
+      "arrTime": "11:15",
+      "price": 740,
+      "direct": true
+    },
+    {
+      "platform": "携程",
+      "airline": "河北航空",
+      "flightNo": "NS3605",
+      "depTime": "08:25",
+      "arrTime": "11:15",
+      "price": 740,
+      "direct": true
+    },
+    {
+      "platform": "飞猪",
+      "airline": "河北航",
+      "flightNo": "NS3605",
+      "depTime": "08:25",
+      "arrTime": "11:15",
+      "price": 740,
+      "direct": true
+    },
+    {
+      "platform": "同程",
+      "airline": "长龙航空",
+      "flightNo": "GJ8963",
+      "depTime": "06:35",
+      "arrTime": "09:40",
+      "price": 750,
+      "direct": true
+    },
+    {
+      "platform": "同程",
+      "airline": "长龙航空",
+      "flightNo": "GJ8697",
+      "depTime": "08:30",
+      "arrTime": "11:35",
+      "price": 750,
+      "direct": true
+    },
+    {
+      "platform": "飞猪",
+      "airline": "长龙",
+      "flightNo": "GJ8697",
+      "depTime": "08:30",
+      "arrTime": "11:35",
+      "price": 758,
+      "direct": true
+    },
+    {
+      "platform": "飞猪",
+      "airline": "长龙",
+      "flightNo": "GJ8963",
+      "depTime": "06:35",
+      "arrTime": "09:40",
+      "price": 759,
+      "direct": true
+    }
+  ]
+}

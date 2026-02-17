@@ -1,0 +1,153 @@
+{
+  "task": {
+    "id": 4,
+    "from": "武汉",
+    "to": "银川",
+    "date": "2026-02-27",
+    "timeStart": "09:00",
+    "timeEnd": "13:00"
+  },
+  "runAt": "2026-02-17T06:13:32.784Z",
+  "platformStats": {
+    "去哪儿": {
+      "parsedFlights": 27,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + m-airfly-lst (+pager)",
+          "url": "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=%E6%AD%A6%E6%B1%89&searchArrivalAirport=%E9%93%B6%E5%B7%9D&searchDepartureTime=2026-02-27&startSearch=true",
+          "title": "【去哪儿网】机票查询,特价机票,打折飞机票-去哪儿网Qunar.com",
+          "flights": 27
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 2
+    },
+    "京东": {
+      "parsedFlights": 2,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "home city popup + flightList more-date",
+          "url": "https://jipiao.m.jd.com/flightList",
+          "title": "武汉 - 银川",
+          "flights": 2
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 1
+    },
+    "携程": {
+      "parsedFlights": 4,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + .flight-list",
+          "url": "https://flights.ctrip.com/online/list/oneway-wuh-inc?depdate=2026-02-27",
+          "title": "武汉到银川机票查询预订-武汉飞银川特价机票价格-携程飞机票",
+          "flights": 4
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 1
+    },
+    "同程": {
+      "parsedFlights": 2,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + .dataListContainer",
+          "url": "https://www.ly.com/flights/itinerary/oneway/WUH-INC?date=2026-02-27",
+          "title": "武汉到银川机票预订 - 武汉到银川机票预约 - 同程机票预订",
+          "flights": 2
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 1
+    },
+    "飞猪": {
+      "parsedFlights": 43,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + body parse",
+          "url": "https://sjipiao.fliggy.com/flight_search_result.htm?tripType=0&depCity=WUH&arrCity=INC&depDate=2026-02-27&depCityName=%E6%AD%A6%E6%B1%89&arrCityName=%E9%93%B6%E5%B7%9D",
+          "title": "武汉到银川机票预订，武汉到银川特价机票，武汉到银川航班查询预订【飞猪国内机票】",
+          "flights": 43
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 2
+    }
+  },
+  "top10": [
+    {
+      "platform": "京东",
+      "airline": "东航",
+      "flightNo": "MU2583",
+      "depTime": "09:40",
+      "arrTime": "12:05",
+      "price": 632,
+      "direct": true
+    },
+    {
+      "platform": "同程",
+      "airline": "东方航空",
+      "flightNo": "MU2583",
+      "depTime": "09:40",
+      "arrTime": "12:05",
+      "price": 644,
+      "direct": true
+    },
+    {
+      "platform": "飞猪",
+      "airline": "东航",
+      "flightNo": "MU2583",
+      "depTime": "09:40",
+      "arrTime": "12:05",
+      "price": 656,
+      "direct": true
+    },
+    {
+      "platform": "去哪儿",
+      "airline": "东方航空",
+      "flightNo": "MU2583",
+      "depTime": "09:40",
+      "arrTime": "12:05",
+      "price": 657,
+      "direct": true
+    },
+    {
+      "platform": "携程",
+      "airline": "东方航空",
+      "flightNo": "MU2583",
+      "depTime": "09:40",
+      "arrTime": "12:05",
+      "price": 657,
+      "direct": true
+    },
+    {
+      "platform": "飞猪",
+      "airline": "厦航",
+      "flightNo": "MF3315",
+      "depTime": "09:40",
+      "arrTime": "12:05",
+      "price": 663,
+      "direct": true
+    },
+    {
+      "platform": "去哪儿",
+      "airline": "厦门航空",
+      "flightNo": "MF3315",
+      "depTime": "09:40",
+      "arrTime": "12:05",
+      "price": 1310,
+      "direct": true
+    }
+  ]
+}

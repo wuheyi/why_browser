@@ -359,6 +359,7 @@ browser-cli get-html ".flight-list" --outer
 
 Practical notes:
 - Ctrip supports direct one-way result URL: `/online/list/oneway-{from}-{to}?depdate=YYYY-MM-DD`.
+- In multi-platform loops, retries should re-open the Ctrip result URL first; avoid reusing a page state left by another platform.
 - Top-level `snapshot` may show mostly header/footer even when `truncated=false`; do not assume data is complete.
 - `.flight-list` snapshot can contain mostly "订票" buttons; use `get-text`/`get-html` for actual rows.
 - If first attempt returns no rows, wait and retry (`wait --ms 2000`) because Ctrip is async-heavy.
@@ -397,6 +398,7 @@ browser-cli get-html ".m-airfly-lst"
 
 Practical notes:
 - Prefer container-scoped snapshots on Fliggy result pages to avoid noisy header/footer refs.
+- For Xi'an routes on Fliggy result URLs, `depCity` usually needs city code `SIA` (airport code `XIY` may return empty lists).
 - If selector count is `0`, retry after `wait --ms 2000` and run `snapshot` again to rediscover updated refs.
 - For automated parsing, extract flight rows from scoped HTML rather than relying only on visual text.
 - If a visible button click does not trigger SPA behavior, reload the Chrome extension after updates so the latest full mouse-event click strategy is active.
@@ -445,6 +447,7 @@ Practical notes:
 - Prefer pager click by CSS selector (`a[data-pager-pageno="2"]`) rather than stale `e*` refs.
 - Prefer parsing price from `p.prc[aria-label="报价：xxxx元"]` or `.fix_price[title]`; avoid animated digit fragments.
 - Transfer routes can be detected from transfer text like `转{中转城市}`; direct routes usually have no transfer block.
+- Also treat `停留X小时` and `转机时间` markers as non-direct (these commonly appear in multi-leg rows).
 - Keep output structured by page (`page=1/2/3`) first, then merge/sort by price.
 
 ### Flight Search Experience (Tongcheng / LY)
@@ -471,6 +474,7 @@ browser-cli get-count ".flight-item"
 Practical notes:
 - Tongcheng no-data state is explicit (`.flight-no-data` and text like `没有对应航班`).
 - A valid list usually appears in `.dataListContainer .flight-item` with visible `¥xxx起` price blocks.
+- When parsing HTML, prefer tolerant selectors/regex like `class="flight-item-name"[^>]*>` because attributes are often reordered/injected.
 - For zero-result routes, verify both DOM text and embedded state data (`book1.flightLists: []`) when needed.
 - Date text in list header (for example `{MM}月{DD}日`) should match requested date before reporting results.
 
@@ -528,6 +532,7 @@ Practical notes:
 - Popup result rows are often composite labels (for example `城市 {city_zh} {IATA} 中国`), not pure city text.
 - Re-run `snapshot` before every click in popup; refs are short-lived and easy to become stale.
 - A robust pattern is: `snapshot -> resolve ref -> click -> wait -> snapshot` for each field.
+- If home-page date click is unstable, switch to `flightList -> 更多日期` calendar flow, select target day there, then parse list.
 - If first search click stays on home page, click `飞机票查询` one more time and verify URL becomes `/flightList`.
 - If result page shows `未获取到航班信息，请稍后重试`, click `重新搜索` once before concluding no data.
 - Verify home summary line and date text are correct before search (route `{dep_city_zh} -> {arr_city_zh}`, date `{dep_date}`).

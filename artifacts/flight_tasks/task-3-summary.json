@@ -1,0 +1,104 @@
+{
+  "generatedAt": "2026-02-17T05:59:56.012Z",
+  "results": [
+    {
+      "task": {
+        "id": 3,
+        "from": "上海",
+        "to": "银川",
+        "date": "2026-02-25",
+        "timeStart": "08:00",
+        "timeEnd": "12:00"
+      },
+      "runAt": "2026-02-17T05:58:46.002Z",
+      "platformStats": {
+        "去哪儿": {
+          "parsedFlights": 38,
+          "attempts": [
+            {
+              "attempt": 1,
+              "ok": true,
+              "method": "result-url + m-airfly-lst (+pager)",
+              "url": "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=%E4%B8%8A%E6%B5%B7&searchArrivalAirport=%E9%93%B6%E5%B7%9D&searchDepartureTime=2026-02-25&startSearch=true",
+              "title": "【去哪儿网】机票查询,特价机票,打折飞机票-去哪儿网Qunar.com",
+              "flights": 38
+            }
+          ],
+          "ok": true,
+          "qualifiedFlights": 0
+        },
+        "京东": {
+          "parsedFlights": 8,
+          "attempts": [
+            {
+              "attempt": 1,
+              "ok": true,
+              "method": "home city popup + flightList more-date",
+              "url": "https://jipiao.m.jd.com/flightList",
+              "title": "上海 - 银川",
+              "flights": 8
+            }
+          ],
+          "ok": true,
+          "qualifiedFlights": 1
+        },
+        "携程": {
+          "parsedFlights": 5,
+          "attempts": [
+            {
+              "attempt": 1,
+              "ok": true,
+              "method": "result-url + .flight-list",
+              "url": "https://flights.ctrip.com/online/list/oneway-sha-inc?depdate=2026-02-25",
+              "title": "上海到银川机票查询预订-上海飞银川特价机票价格-携程飞机票",
+              "flights": 5
+            }
+          ],
+          "ok": true,
+          "qualifiedFlights": 0
+        },
+        "同程": {
+          "parsedFlights": 7,
+          "attempts": [
+            {
+              "attempt": 1,
+              "ok": true,
+              "method": "result-url + .dataListContainer",
+              "url": "https://www.ly.com/flights/itinerary/oneway/SHA-INC?date=2026-02-25",
+              "title": "上海到银川机票预订 - 上海到银川机票预约 - 同程机票预订",
+              "flights": 7
+            }
+          ],
+          "ok": true,
+          "qualifiedFlights": 0
+        },
+        "飞猪": {
+          "parsedFlights": 26,
+          "attempts": [
+            {
+              "attempt": 1,
+              "ok": true,
+              "method": "result-url + body parse",
+              "url": "https://sjipiao.fliggy.com/flight_search_result.htm?tripType=0&depCity=SHA&arrCity=INC&depDate=2026-02-25&depCityName=%E4%B8%8A%E6%B5%B7&arrCityName=%E9%93%B6%E5%B7%9D",
+              "title": "上海到银川机票预订，上海到银川特价机票，上海到银川航班查询预订【飞猪国内机票】",
+              "flights": 26
+            }
+          ],
+          "ok": true,
+          "qualifiedFlights": 0
+        }
+      },
+      "top10": [
+        {
+          "platform": "京东",
+          "airline": "东航",
+          "flightNo": "MU5275",
+          "depTime": "11:50",
+          "arrTime": "14:55",
+          "price": 2355,
+          "direct": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,180 @@
+{
+  "task": {
+    "id": 6,
+    "from": "成都",
+    "to": "银川",
+    "date": "2026-03-04",
+    "timeStart": "11:00",
+    "timeEnd": "15:00"
+  },
+  "runAt": "2026-02-17T06:02:34.927Z",
+  "platformStats": {
+    "去哪儿": {
+      "parsedFlights": 31,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + m-airfly-lst (+pager)",
+          "url": "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=%E6%88%90%E9%83%BD&searchArrivalAirport=%E9%93%B6%E5%B7%9D&searchDepartureTime=2026-03-04&startSearch=true",
+          "title": "【去哪儿网】机票查询,特价机票,打折飞机票-去哪儿网Qunar.com",
+          "flights": 31
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 6
+    },
+    "京东": {
+      "parsedFlights": 5,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "home city popup + flightList more-date",
+          "url": "https://jipiao.m.jd.com/flightList",
+          "title": "成都 - 银川",
+          "flights": 5
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 1
+    },
+    "携程": {
+      "parsedFlights": 4,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + .flight-list",
+          "url": "https://flights.ctrip.com/online/list/oneway-ctu-inc?depdate=2026-03-04",
+          "title": "成都到银川机票查询预订-成都飞银川特价机票价格-携程飞机票",
+          "flights": 4
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 1
+    },
+    "同程": {
+      "parsedFlights": 5,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + .dataListContainer",
+          "url": "https://www.ly.com/flights/itinerary/oneway/CTU-INC?date=2026-03-04",
+          "title": "成都到银川机票预订 - 成都到银川机票预约 - 同程机票预订",
+          "flights": 5
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 1
+    },
+    "飞猪": {
+      "parsedFlights": 8,
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "method": "result-url + body parse",
+          "url": "https://sjipiao.fliggy.com/flight_search_result.htm?tripType=0&depCity=CTU&arrCity=INC&depDate=2026-03-04&depCityName=%E6%88%90%E9%83%BD&arrCityName=%E9%93%B6%E5%B7%9D",
+          "title": "成都到银川机票预订，成都到银川特价机票，成都到银川航班查询预订【飞猪国内机票】",
+          "flights": 8
+        }
+      ],
+      "ok": true,
+      "qualifiedFlights": 3
+    }
+  },
+  "top10": [
+    {
+      "platform": "同程",
+      "airline": "长龙航空",
+      "flightNo": "GJ8603",
+      "depTime": "14:55",
+      "arrTime": "16:50",
+      "price": 376,
+      "direct": true
+    },
+    {
+      "platform": "飞猪",
+      "airline": "长龙",
+      "flightNo": "GJ8603",
+      "depTime": "14:55",
+      "arrTime": "16:50",
+      "price": 378,
+      "direct": true
+    },
+    {
+      "platform": "去哪儿",
+      "airline": "长龙航空",
+      "flightNo": "GJ8603",
+      "depTime": "14:55",
+      "arrTime": "16:50",
+      "price": 380,
+      "direct": true
+    },
+    {
+      "platform": "京东",
+      "airline": "",
+      "flightNo": "GJ8603",
+      "depTime": "14:55",
+      "arrTime": "16:50",
+      "price": 380,
+      "direct": true
+    },
+    {
+      "platform": "携程",
+      "airline": "长龙航空",
+      "flightNo": "GJ8603",
+      "depTime": "14:55",
+      "arrTime": "16:50",
+      "price": 380,
+      "direct": true
+    },
+    {
+      "platform": "去哪儿",
+      "airline": "南方航空",
+      "flightNo": "CZ7111",
+      "depTime": "14:55",
+      "arrTime": "16:50",
+      "price": 490,
+      "direct": true
+    },
+    {
+      "platform": "飞猪",
+      "airline": "南航",
+      "flightNo": "CZ7111",
+      "depTime": "14:55",
+      "arrTime": "16:50",
+      "price": 490,
+      "direct": true
+    },
+    {
+      "platform": "去哪儿",
+      "airline": "西藏航空",
+      "flightNo": "TV2435",
+      "depTime": "14:55",
+      "arrTime": "16:50",
+      "price": 510,
+      "direct": true
+    },
+    {
+      "platform": "飞猪",
+      "airline": "西藏航",
+      "flightNo": "TV2435",
+      "depTime": "14:55",
+      "arrTime": "16:50",
+      "price": 510,
+      "direct": true
+    },
+    {
+      "platform": "去哪儿",
+      "airline": "新海航｜海南航空",
+      "flightNo": "HU2603",
+      "depTime": "14:55",
+      "arrTime": "16:50",
+      "price": 600,
+      "direct": true
+    }
+  ]
+}
