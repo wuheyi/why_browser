@@ -205,6 +205,43 @@ Practical rules:
 - `truncated=false` does not guarantee useful content: virtualization/lazy render can still hide key rows.
 - Prefer one clear fallback path over repeated blind retries.
 
+### Platform Failure Recovery (Required)
+
+When any platform extraction fails once, do not stop immediately. Run **2 retries with different methods** before concluding failure.
+
+Failure signals:
+- Key list selector count is `0` (or only header/footer content is captured)
+- `Element not found` / stale ref errors keep appearing
+- Page URL/title is correct but no parseable rows (`time + price + flight no`) are available
+- Only shell/loading DOM is returned
+
+Mandatory policy:
+- Total attempts per platform: `3` (`initial + retry-1 + retry-2`)
+- `retry-1` must broaden capture scope (not just repeat the same command)
+- `retry-2` must switch interaction strategy (URL/form, selector/ref, or desktop/mobile variant)
+- After each attempt, record `url`, `title`, one evidence snapshot (`snapshot` or `get-text/get-html body`)
+
+Retry-1 (generic broad capture):
+```bash
+browser-cli wait --ms 3000
+browser-cli snapshot --full-page --max-chars 120000 --max-refs 400 --no-interactive --no-compact
+browser-cli get-text "body"
+browser-cli get-html "body" --outer
+```
+
+Retry-2 (generic strategy switch, choose one or more):
+```bash
+# A) direct result URL <-> homepage form flow switch
+# B) snapshot refs click <-> CSS selector click switch
+# C) selector-scoped extraction <-> full body extraction switch
+# D) desktop result URL <-> mobile result URL switch (if desktop keeps returning shell)
+browser-cli tabs
+browser-cli get-url
+browser-cli get-title
+```
+
+Only mark a platform as failed after these retries are exhausted with evidence.
+
 Placeholder conventions (flight examples):
 - Always use placeholders in this skill; do not hardcode specific routes or dates in reusable instructions.
 - `{from_iata_lc}` / `{to_iata_lc}`: lower-case 3-letter IATA codes.
@@ -371,39 +408,44 @@ Practical notes:
 For Qunar (`https://flight.qunar.com/`), treat result extraction as a **paginated task** and always verify whether page 2+ exists.
 
 ```bash
-# 1) Navigate to result page and wait for list render
+# 1) Attempt A: direct result page
 browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport={dep_city_zh}&searchArrivalAirport={arr_city_zh}&searchDepartureTime={dep_date}&startSearch=true"
-browser-cli wait --ms 3000
+browser-cli wait --ms 4000
 
-# 2) First pass: full snapshot
-browser-cli snapshot --full-page --max-chars 20000
-
-# 3) Verify list and row counts on current page (fallback path)
-browser-cli get-count ".m-airfly-lst"
+# 2) First pass: normal extraction
+browser-cli snapshot --full-page --max-chars 24000
 browser-cli get-count ".b-airfly"
-
-# 4) Check pagination area before concluding
-browser-cli snapshot --selector ".m-page" --no-interactive --no-compact
-
-# 5) Export page 1 list HTML
+browser-cli get-count ".m-page"
 browser-cli get-html ".m-airfly-lst" --outer
 
-# 6) If ".m-page" has link "2" / "下一页", click to page 2 and export again
-browser-cli click e0
-browser-cli wait --ms 1800
-browser-cli get-count ".b-airfly"
-browser-cli get-html ".m-airfly-lst" --outer
+# 3) Retry-1 fallback: body-level extraction (for shell/selector-miss pages)
+browser-cli snapshot --full-page --max-chars 120000 --max-refs 400 --no-interactive --no-compact
+browser-cli get-text "body"
+browser-cli get-html "body" --outer
+
+# 4) Pagination is mandatory when page links exist
+browser-cli click "a[data-pager-pageno=\"2\"]"
+browser-cli wait --ms 2000
+browser-cli get-text "body"
+browser-cli get-html "body" --outer
+
+browser-cli click "a[data-pager-pageno=\"3\"]"
+browser-cli wait --ms 2000
+browser-cli get-text "body"
+browser-cli get-html "body" --outer
 ```
 
 Practical notes:
 - In this workflow, Qunar should be treated as login-required before extraction.
 - If not logged in (for example redirected to passport/login page), ask user whether to skip Qunar or login first.
 - Qunar supports direct one-way result URL with query params; prefer direct open when route/date is known.
-- Always run `.m-page` snapshot before finishing; if `2` or `下一页` exists, page 2 is mandatory.
-- Re-snapshot the pager after page switch, because `e*` refs are page-local and may become stale.
-- Prefer parsing price from `aria-label="报价：xxxx元"` in row HTML.
+- `.m-airfly-lst` can be empty on some renders while flight rows still exist in `div.b-airfly`; use body HTML fallback.
+- Header-heavy pages can make interactive snapshot look empty. In that case, force `--no-interactive --no-compact` and parse from `body`.
+- Always check pager (`.m-page`); if `2` / `3` / `下一页` exists, those pages are mandatory.
+- Prefer pager click by CSS selector (`a[data-pager-pageno="2"]`) rather than stale `e*` refs.
+- Prefer parsing price from `p.prc[aria-label="报价：xxxx元"]` or `.fix_price[title]`; avoid animated digit fragments.
 - Transfer routes can be detected from transfer text like `转{中转城市}`; direct routes usually have no transfer block.
-- Keep output structured by page (`page=1/2`) first, then merge/sort by price.
+- Keep output structured by page (`page=1/2/3`) first, then merge/sort by price.
 
 ### Flight Search Experience (Tongcheng / LY)
 
@@ -515,6 +557,8 @@ browser-cli scroll-into-view "#footer"
 | Element not found | Run `snapshot` first, use `wait --selector` |
 | Redirected to login page | Complete login manually, then continue from result page/home and rerun `snapshot` |
 | Qunar/JD not logged in | Ask user `skip` or `login first`, then continue only after user choice |
+| Any platform extraction failed once | Run mandatory retries: retry-1 broad capture (`snapshot --no-interactive` + `get-text/get-html body`), retry-2 switch method (URL/form, selector/ref, desktop/mobile) |
+| Qunar selector returns 0 but route URL is correct | Use `get-text/get-html body`, parse `div.b-airfly`, and read price from `aria-label` / `.fix_price[title]` |
 | JD city/date not applied | In popup: fill search input, then click matched row/date cell to commit selection |
 | JD search click has no navigation | Click `飞机票查询` again and verify URL is `/flightList` |
 | JD shows `未获取到航班信息` | Click `重新搜索` once, then re-check list before concluding no flights |

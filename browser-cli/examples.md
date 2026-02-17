@@ -284,3 +284,25 @@ browser-cli server status
 # 重启服务
 browser-cli server restart
 ```
+
+## 平台失败重试模板（航班抓取）
+
+```bash
+# 初次尝试失败后，不要直接放弃。按 2 次重试继续：
+# total attempts = initial + retry-1 + retry-2
+
+# Retry-1: 扩大抓取范围（非交互 + body）
+browser-cli wait --ms 3000
+browser-cli snapshot --full-page --max-chars 120000 --max-refs 400 --no-interactive --no-compact
+browser-cli get-text "body"
+browser-cli get-html "body" --outer
+
+# Retry-2: 切换方法（至少换一种）
+# 方法 A：结果页直达 <-> 首页表单
+# 方法 B：e* 引用点击 <-> CSS 选择器点击
+# 方法 C：局部 selector 抽取 <-> body 全量抽取
+# 方法 D：PC 结果页 <-> H5 结果页
+browser-cli tabs
+browser-cli get-url
+browser-cli get-title
+```
