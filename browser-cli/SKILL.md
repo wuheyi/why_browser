@@ -1,6 +1,6 @@
 ---
 name: browser-cli
-description: Automate browser interactions via CLI commands including navigation, element clicking, form filling, keyboard input, scrolling, DOM snapshots, Shadow DOM input, and image downloading. Use when the user wants to control Chrome browser, automate web tasks, scrape data, fill forms, interact with rich text editors, or work with Shadow DOM elements.
+description: Automate browser interactions via CLI commands including navigation, element clicking, form filling, keyboard input, scrolling, DOM snapshots, Shadow DOM input, image downloading, and flight helpers (`flight code/url/query`). Use when the user wants to control Chrome browser, automate web tasks, scrape data, fill forms, query/aggregate flight results, interact with rich text editors, or work with Shadow DOM elements.
 ---
 
 # browser-cli
@@ -34,7 +34,10 @@ browser-cli click e1
   - `cd cli-tools`
   - `sudo npm run build`
   - `sudo npm install -g /path/to/cli-tools`
+- If npm operations require root in current environment, run via `sudo` and do not persist passwords in scripts/docs.
 - If `plugins/chrome/*` changes, reload extension via `gui-vision-automation` on `chrome://extensions/`.
+- Before using `gui-vision-automation`, ensure API key is exported in shell:
+  - `export GUI_VISION_API_KEY=<your_key>`
 - After plugin reload, always verify with `browser-cli server status`.
 
 ## Command Reference
@@ -178,6 +181,31 @@ Execute predefined scripts for common tasks (limited by CSP, no arbitrary code e
 | `flight url --platform <p> --from <IATA> --to <IATA> --date <YYYY-MM-DD>` | Build result URL for one platform |
 | `flight query --platform <p\\|all> --from <IATA> --to <IATA> --date <YYYY-MM-DD> ...` | Query one/all platforms and return structured JSON |
 
+#### Flight Query Options
+
+- `--platform`: `qunar|jd|ctrip|tongcheng|fliggy|all` (default `all`)
+- `--from` / `--to`: IATA code, e.g. `HGH`, `INC`
+- `--date`: `YYYY-MM-DD`
+- `--start` / `--end`: departure time window, `HH:mm`
+- `--direct-only`: keep only direct flights
+- `--top`: output top N after sorting/filtering
+- `--sort`: currently fixed to `total_price_asc`
+- `--output`: currently fixed to `json`
+- `--continue-on-error`: continue when one platform fails and report warning/status
+
+#### Flight Query Output Contract
+
+`flight query` returns a JSON object with four top-level fields:
+- `query`: normalized input parameters
+- `results`: merged and sorted flights (by `price_tax_included` asc)
+- `platform_status`: per-platform attempts, parse count, qualified count, last url/title
+- `warnings`: non-fatal issues (stateful pages, platform failures, alias fallbacks)
+
+Recommended sequence:
+1. `flight code` to normalize city -> IATA.
+2. `flight url` to verify each platform result URL.
+3. `flight query` for single/all-platform extraction and ranking.
+
 ### City Code References
 
 - Human-readable reference: `browser-cli/references/city-codes.cn.md`
@@ -276,7 +304,17 @@ Placeholder conventions (flight examples):
 
 ### Result-URL First (Flights)
 
-When route/date are already known, use result-page URLs directly before trying form operations.
+When route/date are already known, use `flight url` to generate platform URLs first, then navigate directly before trying form operations.
+
+```bash
+browser-cli flight url --platform ctrip --from {FROM_IATA} --to {TO_IATA} --date {dep_date}
+browser-cli flight url --platform qunar --from {FROM_IATA} --to {TO_IATA} --date {dep_date}
+browser-cli flight url --platform tongcheng --from {FROM_IATA} --to {TO_IATA} --date {dep_date}
+browser-cli flight url --platform fliggy --from {FROM_IATA} --to {TO_IATA} --date {dep_date}
+browser-cli flight url --platform jd --from {FROM_IATA} --to {TO_IATA} --date {dep_date}
+```
+
+Then, if needed, use explicit navigation URLs:
 
 ```bash
 # Ctrip

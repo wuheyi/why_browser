@@ -285,6 +285,53 @@ browser-cli server status
 browser-cli server restart
 ```
 
+## 航班命令（flight）
+
+```bash
+# 1) 城市码查询
+browser-cli flight code --city 杭州
+browser-cli flight code --city hangzhou
+browser-cli flight code --iata INC
+
+# 2) 生成平台结果页 URL
+browser-cli flight url --platform ctrip --from HGH --to INC --date 2026-02-21
+browser-cli flight url --platform qunar --from HGH --to INC --date 2026-02-21
+browser-cli flight url --platform tongcheng --from HGH --to INC --date 2026-02-21
+browser-cli flight url --platform fliggy --from HGH --to INC --date 2026-02-21
+browser-cli flight url --platform jd --from HGH --to INC --date 2026-02-21
+
+# 3) 单平台查询（按含税总价升序，保留直飞+时间窗）
+browser-cli flight query \
+  --platform ctrip \
+  --from HGH --to INC --date 2026-02-21 \
+  --start 06:00 --end 09:00 \
+  --direct-only \
+  --top 10 \
+  --sort total_price_asc \
+  --output json \
+  --continue-on-error
+
+# 4) 全平台聚合查询（失败平台继续并告警）
+browser-cli flight query \
+  --platform all \
+  --from HGH --to INC --date 2026-02-21 \
+  --start 06:00 --end 09:00 \
+  --direct-only \
+  --top 10 \
+  --sort total_price_asc \
+  --output json \
+  --continue-on-error
+
+# 5) 常见 jq 查看方式
+browser-cli flight query --platform all --from HGH --to INC --date 2026-02-21 \
+  --start 06:00 --end 09:00 --direct-only --top 10 --sort total_price_asc --output json \
+  --continue-on-error | jq '.data.results'
+
+browser-cli flight query --platform all --from HGH --to INC --date 2026-02-21 \
+  --start 06:00 --end 09:00 --direct-only --top 10 --sort total_price_asc --output json \
+  --continue-on-error | jq '.data.platform_status'
+```
+
 ## 平台失败重试模板（航班抓取）
 
 ```bash
