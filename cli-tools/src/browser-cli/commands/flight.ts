@@ -233,9 +233,18 @@ function sliceByToken(input: string, token: string): string[] {
 function dedupeFlights(rows: FlightResult[]): FlightResult[] {
   const map = new Map<string, FlightResult>();
   for (const row of rows) {
-    const key = `${row.platform}|${row.flight_no}|${row.departure_time}|${row.arrival_time}`;
-    const current = map.get(key);
-    if (!current || current.price_tax_included > row.price_tax_included) {
+    // Keep all fare products for the same flight/time; only remove exact duplicates.
+    const key = [
+      row.platform,
+      row.flight_no,
+      row.departure_time,
+      row.arrival_time,
+      String(row.price_tax_included),
+      row.currency,
+      row.direct ? '1' : '0',
+      row.airline.trim()
+    ].join('|');
+    if (!map.has(key)) {
       map.set(key, row);
     }
   }
