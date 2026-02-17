@@ -206,6 +206,31 @@ Recommended sequence:
 2. `flight url` to verify each platform result URL.
 3. `flight query` for single/all-platform extraction and ranking.
 
+#### Multi-day Query Execution Rule
+
+- For date ranges, execute one day per command (`--date` is always a single date).
+- Set an explicit per-day timeout with global `-t` (recommended `90000-120000` ms).
+- In batch mode, always use `--continue-on-error` so one platform/day failure does not block others.
+- Save one JSON file per day first, then merge/sort in post-processing.
+
+Example:
+
+```bash
+for d in 2026-02-21 2026-02-22 2026-02-23; do
+  browser-cli -t 120000 flight query \
+    --platform all \
+    --from INC --to HGH \
+    --date "$d" \
+    --start 06:00 --end 18:00 \
+    --direct-only \
+    --sort total_price_asc \
+    --top 10 \
+    --output json \
+    --continue-on-error \
+    > "artifacts/flight_tasks/inc-hgh-$d.json"
+done
+```
+
 ### City Code References
 
 - Human-readable reference: `browser-cli/references/city-codes.cn.md`
@@ -598,6 +623,7 @@ Practical notes:
 - If home-page date click is unstable, switch to `flightList -> 更多日期` calendar flow, select target day there, then parse list.
 - If first search click stays on home page, click `飞机票查询` one more time and verify URL becomes `/flightList`.
 - If result page shows `未获取到航班信息，请稍后重试`, click `重新搜索` once before concluding no data.
+- Recent JD failures are mostly popup city/date selection state issues, not hard command timeouts.
 - Verify home summary line and date text are correct before search (route `{dep_city_zh} -> {arr_city_zh}`, date `{dep_date}`).
 - Flight row text often includes two prices like `¥460 ¥429 已省31`; use the latter as current displayed adult price.
 - Labels like `含共享` indicate codeshare flights; keep this flag in structured output when needed.
@@ -621,7 +647,7 @@ browser-cli scroll-into-view "#footer"
 |-------|----------|
 | Daemon won't start | Check ports 19222/19223: `lsof -i :19222` |
 | Extension not connected | Reload extension, check status |
-| Command timeout | Increase timeout: `-t 60000` |
+| Command timeout | Increase timeout: `-t 120000` (especially for flight pages) |
 | Element not found | Run `snapshot` first, use `wait --selector` |
 | Redirected to login page | Complete login manually, then continue from result page/home and rerun `snapshot` |
 | Qunar/JD not logged in | Ask user `skip` or `login first`, then continue only after user choice |
