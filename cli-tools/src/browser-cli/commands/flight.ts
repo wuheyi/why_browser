@@ -373,6 +373,10 @@ async function waitMs(ms: number): Promise<void> {
   await runBrowserAction('wait', { ms });
 }
 
+async function scrollDown(amount: number): Promise<void> {
+  await runBrowserAction('scroll', { direction: 'down', amount });
+}
+
 async function getUrl(): Promise<string> {
   const data = await runBrowserAction('getPageInfo', { type: 'url' });
   return typeof data.url === 'string' ? data.url : '';
@@ -719,13 +723,42 @@ async function fetchCtrip(context: RouteContext): Promise<FetchOutcome> {
     async () => {
       await navigate(url);
       await waitMs(6500);
-      const html = await getHtml('.flight-list', true).catch(async () => getHtml('body', true));
+
+      const mergedRows: FlightResult[] = [];
+      const collectRows = async (): Promise<void> => {
+        const listHtml = await getHtml('.flight-list', true).catch(() => '');
+        const bodyHtml = await getHtml('body', true).catch(() => '');
+        if (listHtml) mergedRows.push(...parseCtrip(listHtml));
+        if (bodyHtml) mergedRows.push(...parseCtrip(bodyHtml));
+      };
+
+      await collectRows();
+
+      let previousCount = await getCount('.flight-item').catch(() => 0);
+      let stableRounds = 0;
+
+      for (let index = 0; index < 4; index += 1) {
+        await scrollDown(3000);
+        await waitMs(1800);
+        await collectRows();
+
+        const currentCount = await getCount('.flight-item').catch(() => previousCount);
+        if (currentCount <= previousCount) {
+          stableRounds += 1;
+        } else {
+          stableRounds = 0;
+        }
+        previousCount = Math.max(previousCount, currentCount);
+
+        if (stableRounds >= 2) break;
+      }
+
       const meta = await getPageMeta();
       return {
-        method: 'result-url + .flight-list',
+        method: 'result-url + lazy-load scroll + merged captures',
         url: meta.url,
         title: meta.title,
-        flights: parseCtrip(html)
+        flights: dedupeFlights(mergedRows)
       };
     },
     async () => {
