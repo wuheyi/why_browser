@@ -216,9 +216,6 @@ browser-cli navigate "https://flights.ctrip.com/online/list/oneway-hgh-inc?depda
 # Qunar
 browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=杭州&searchArrivalAirport=银川&searchDepartureTime=2026-02-18&startSearch=true"
 
-# Tongcheng (LY)
-browser-cli navigate "https://www.ly.com/flights/itinerary/oneway/HGH-INC?date=2026-02-18"
-
 # JD (stateful result page, usually entered after click-search)
 browser-cli navigate "https://jipiao.m.jd.com/flightList"
 ```
@@ -319,6 +316,9 @@ Practical notes:
 - `.flight-list` snapshot can contain mostly "订票" buttons; use `get-text`/`get-html` for actual rows.
 - If first attempt returns no rows, wait and retry (`wait --ms 2000`) because Ctrip is async-heavy.
 - `get-count ".flight-item"` is a load-progress signal, not final truth (may include hidden/expanded rows).
+- In practice `get-count ".flight-item"` can jump after lazy loading (for example `8 -> 20 -> 31 -> 51`); run scroll+wait+count loops until count is stable for at least 2 rounds.
+- Do not use a single capture as final source. Export multiple `.flight-list` HTML snapshots and pick the one with the largest `<div class="flight-item domestic">` row count for parsing.
+- It is normal that `get-count ".flight-item"` is higher than parsed flight rows (expanded fare blocks / hidden nodes). Final sample size should be based on parsed row count from HTML.
 - Prefer final row count from exported HTML (`<div class=\"flight-item domestic\">` count) or `get-text` "订票" count.
 - Parse price from structured HTML fields like `<dfn>¥</dfn>123`; avoid relying only on visual animated digits.
 - A practical route-type heuristic:
@@ -394,33 +394,6 @@ Practical notes:
 - Prefer parsing price from `aria-label="报价：xxxx元"` in row HTML.
 - Transfer routes can be detected from transfer text like `转西安` / `转北京`; direct routes usually have no transfer block.
 - Keep output structured by page (`page=1/2`) first, then merge/sort by price.
-
-### Flight Search Experience (Tongcheng / LY)
-
-For Tongcheng (`https://www.ly.com/flights/home`), direct result URLs are stable and should be preferred.
-
-```bash
-# 1) Direct navigation to one-way result page
-browser-cli navigate "https://www.ly.com/flights/itinerary/oneway/HGH-INC?date=2026-02-18"
-browser-cli wait --ms 6000
-
-# 2) First pass: full snapshot
-browser-cli snapshot --full-page --max-chars 22000
-
-# 3) Pull list container text/html
-browser-cli get-text ".dataListContainer"
-browser-cli get-html ".dataListContainer" --outer
-
-# 4) Check no-data vs list rows
-browser-cli get-count ".flight-no-data"
-browser-cli get-count ".flight-item"
-```
-
-Practical notes:
-- Tongcheng no-data state is explicit (`.flight-no-data` and text like `没有对应航班`).
-- A valid list usually appears in `.dataListContainer .flight-item` with visible `¥xxx起` price blocks.
-- For zero-result routes, verify both DOM text and embedded state data (`book1.flightLists: []`) when needed.
-- Date text in list header (for example `02月18日`) should match requested date before reporting results.
 
 ### Flight Search Experience (JD / 京东机票)
 
