@@ -1,6 +1,8 @@
 /**
  * Flight helper commands
  */
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { executeCommand } from '../websocket/client.js';
 import { outputSuccess, outputError } from '../utils/output.js';
 import cityCodesJson from '../data/city-codes.cn.json' with { type: 'json' };
@@ -326,6 +328,24 @@ async function snapshot(options = {}) {
     };
     const data = await runBrowserAction('snapshot', payload);
     return typeof data.snapshot === 'string' ? data.snapshot : '';
+}
+async function takeScreenshotDataUrl() {
+    const data = await runBrowserAction('screenshot');
+    const value = data.dataUrl;
+    if (typeof value !== 'string' || !value.startsWith('data:image/')) {
+        throw new Error('Screenshot dataUrl missing in response');
+    }
+    return value;
+}
+function decodeScreenshotDataUrl(dataUrl) {
+    const matched = dataUrl.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,([A-Za-z0-9+/=]+)$/);
+    if (!matched) {
+        throw new Error('Unsupported screenshot dataUrl format');
+    }
+    return Buffer.from(matched[1], 'base64');
+}
+function safePathToken(value) {
+    return value.replace(/[^a-zA-Z0-9._-]+/g, '_');
 }
 async function getPageMeta() {
     const [url, title] = await Promise.all([
@@ -1095,6 +1115,7 @@ export function registerFlightCommands(program) {
         .option('--top <n>', 'Top N flights after sort/filter', '10')
         .option('--sort <mode>', 'Sort mode (only total_price_asc is supported)', 'total_price_asc')
         .option('--output <format>', 'Output format (only json is supported)', 'json')
+        .option('--evidence-dir <dir>', 'Capture platform screenshots to this directory')
         .option('--continue-on-error', 'Continue when one platform fails')
         .action(async (options) => {
         try {
@@ -1106,6 +1127,9 @@ export function registerFlightCommands(program) {
             const top = Number.parseInt(options.top, 10);
             const directOnly = options.directOnly === true;
             const continueOnError = options.continueOnError === true;
+            const evidenceDir = typeof options.evidenceDir === 'string' ? options.evidenceDir.trim() : '';
+            const captureEvidence = evidenceDir.length > 0;
+            const evidenceRoot = captureEvidence ? path.resolve(evidenceDir) : '';
             if (!isValidIata(from)) {
                 outputError(`Invalid --from IATA: ${options.from}`);
                 return;
@@ -1140,6 +1164,9 @@ export function registerFlightCommands(program) {
             }
             const selectedPlatforms = selectPlatforms(options.platform);
             const context = buildRouteContext(from, to, date);
+            if (captureEvidence) {
+                await mkdir(evidenceRoot, { recursive: true });
+            }
             const warnings = [];
             if (!context.fromCityZh) {
                 warnings.push(`No Chinese city alias found for ${from}; fallbacks may reduce platform accuracy.`);
@@ -1149,12 +1176,43 @@ export function registerFlightCommands(program) {
             }
             const mergedFlights = [];
             const platformStatus = {};
+            const platformResultUrls = {};
+            const evidence = {};
             for (const platform of selectedPlatforms) {
                 const urlHints = buildPlatformUrl(platform, context);
+                platformResultUrls[platform] = urlHints.url;
                 warnings.push(...urlHints.warnings.map((item) => `[${platform}] ${item}`));
                 const outcome = await fetchPlatform(platform, context);
                 const qualifiedFlights = filterFlights(outcome.flights, start, end, directOnly, outcome.flights.length || 1_000_000).length;
                 platformStatus[platform] = toPlatformStatus(platform, outcome, qualifiedFlights);
+                if (captureEvidence) {
+                    const proof = {
+                        platform,
+                        platform_name: PLATFORM_LABEL[platform],
+                        result_url: urlHints.url,
+                        final_url: outcome.last_url,
+                        final_title: outcome.last_title
+                    };
+                    try {
+                        const dataUrl = await takeScreenshotDataUrl();
+                        const filename = [
+                            safePathToken(from),
+                            safePathToken(to),
+                            safePathToken(date),
+                            platform,
+                            'result'
+                        ].join('-') + '.png';
+                        const screenshotPath = path.join(evidenceRoot, filename);
+                        await writeFile(screenshotPath, decodeScreenshotDataUrl(dataUrl));
+                        proof.screenshot_path = screenshotPath;
+                    }
+                    catch (error) {
+                        const message = error instanceof Error ? error.message : String(error);
+                        proof.screenshot_error = message;
+                        warnings.push(`[${platform}] screenshot capture failed: ${message}`);
+                    }
+                    evidence[platform] = proof;
+                }
                 if (outcome.ok) {
                     mergedFlights.push(...outcome.flights);
                 }
@@ -1179,10 +1237,13 @@ export function registerFlightCommands(program) {
                     top,
                     sort: 'total_price_asc',
                     output: 'json',
+                    evidence_dir: captureEvidence ? evidenceRoot : null,
                     continue_on_error: continueOnError
                 },
                 results: finalResults,
+                platform_result_urls: platformResultUrls,
                 platform_status: platformStatus,
+                evidence: captureEvidence ? evidence : undefined,
                 warnings
             });
         }

@@ -346,6 +346,7 @@ browser-cli -t 180000 flight query \
   --top 30 \
   --sort total_price_asc \
   --output json \
+  --evidence-dir artifacts/flight_tasks/evidence \
   --continue-on-error \
   > artifacts/flight_tasks/hgh-bjs-2026-02-21.json
 
@@ -357,12 +358,17 @@ browser-cli -t 180000 flight query \
   --top 30 \
   --sort total_price_asc \
   --output json \
+  --evidence-dir artifacts/flight_tasks/evidence \
   --continue-on-error \
   > artifacts/flight_tasks/bjs-hgh-2026-02-24.json
 
 # 1) 先看平台成功状态（两程都要看）
 jq '.data.platform_status' artifacts/flight_tasks/hgh-bjs-2026-02-21.json
 jq '.data.platform_status' artifacts/flight_tasks/bjs-hgh-2026-02-24.json
+
+# 1.1) 看直达链接 + 截图证据
+jq '.data.platform_result_urls' artifacts/flight_tasks/hgh-bjs-2026-02-21.json
+jq '.data.evidence' artifacts/flight_tasks/hgh-bjs-2026-02-21.json
 
 # 2) 过滤明显异常低价（示例阈值 300，干线场景可用；按航线自行调整）
 MIN_PRICE=300

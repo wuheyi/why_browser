@@ -3,6 +3,8 @@
  */
 
 import { Command } from 'commander';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { executeCommand } from '../websocket/client.js';
 import { outputSuccess, outputError } from '../utils/output.js';
 import cityCodesJson from '../data/city-codes.cn.json' with { type: 'json' };
@@ -103,6 +105,16 @@ interface PlatformStatus {
   last_title?: string;
   error?: string;
   attempt_logs: AttemptLog[];
+}
+
+interface PlatformEvidence {
+  platform: PlatformKey;
+  platform_name: string;
+  result_url: string;
+  final_url?: string;
+  final_title?: string;
+  screenshot_path?: string;
+  screenshot_error?: string;
 }
 
 interface SnapshotOptions {
@@ -458,6 +470,27 @@ async function snapshot(options: SnapshotOptions = {}): Promise<string> {
 
   const data = await runBrowserAction('snapshot', payload);
   return typeof data.snapshot === 'string' ? data.snapshot : '';
+}
+
+async function takeScreenshotDataUrl(): Promise<string> {
+  const data = await runBrowserAction('screenshot');
+  const value = data.dataUrl;
+  if (typeof value !== 'string' || !value.startsWith('data:image/')) {
+    throw new Error('Screenshot dataUrl missing in response');
+  }
+  return value;
+}
+
+function decodeScreenshotDataUrl(dataUrl: string): Buffer {
+  const matched = dataUrl.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,([A-Za-z0-9+/=]+)$/);
+  if (!matched) {
+    throw new Error('Unsupported screenshot dataUrl format');
+  }
+  return Buffer.from(matched[1], 'base64');
+}
+
+function safePathToken(value: string): string {
+  return value.replace(/[^a-zA-Z0-9._-]+/g, '_');
 }
 
 async function getPageMeta(): Promise<{ url: string; title: string }> {
@@ -1293,6 +1326,7 @@ export function registerFlightCommands(program: Command): void {
     .option('--top <n>', 'Top N flights after sort/filter', '10')
     .option('--sort <mode>', 'Sort mode (only total_price_asc is supported)', 'total_price_asc')
     .option('--output <format>', 'Output format (only json is supported)', 'json')
+    .option('--evidence-dir <dir>', 'Capture platform screenshots to this directory')
     .option('--continue-on-error', 'Continue when one platform fails')
     .action(async (options: {
       from: string;
@@ -1305,6 +1339,7 @@ export function registerFlightCommands(program: Command): void {
       top: string;
       sort: string;
       output: string;
+      evidenceDir?: string;
       continueOnError?: boolean;
     }) => {
       try {
@@ -1316,6 +1351,9 @@ export function registerFlightCommands(program: Command): void {
         const top = Number.parseInt(options.top, 10);
         const directOnly = options.directOnly === true;
         const continueOnError = options.continueOnError === true;
+        const evidenceDir = typeof options.evidenceDir === 'string' ? options.evidenceDir.trim() : '';
+        const captureEvidence = evidenceDir.length > 0;
+        const evidenceRoot = captureEvidence ? path.resolve(evidenceDir) : '';
 
         if (!isValidIata(from)) {
           outputError(`Invalid --from IATA: ${options.from}`);
@@ -1352,6 +1390,9 @@ export function registerFlightCommands(program: Command): void {
 
         const selectedPlatforms = selectPlatforms(options.platform);
         const context = buildRouteContext(from, to, date);
+        if (captureEvidence) {
+          await mkdir(evidenceRoot, { recursive: true });
+        }
 
         const warnings: string[] = [];
         if (!context.fromCityZh) {
@@ -1363,9 +1404,12 @@ export function registerFlightCommands(program: Command): void {
 
         const mergedFlights: FlightResult[] = [];
         const platformStatus: Partial<Record<PlatformKey, PlatformStatus>> = {};
+        const platformResultUrls: Partial<Record<PlatformKey, string>> = {};
+        const evidence: Partial<Record<PlatformKey, PlatformEvidence>> = {};
 
         for (const platform of selectedPlatforms) {
           const urlHints = buildPlatformUrl(platform, context);
+          platformResultUrls[platform] = urlHints.url;
           warnings.push(...urlHints.warnings.map((item) => `[${platform}] ${item}`));
 
           const outcome = await fetchPlatform(platform, context);
@@ -1378,6 +1422,33 @@ export function registerFlightCommands(program: Command): void {
           ).length;
 
           platformStatus[platform] = toPlatformStatus(platform, outcome, qualifiedFlights);
+          if (captureEvidence) {
+            const proof: PlatformEvidence = {
+              platform,
+              platform_name: PLATFORM_LABEL[platform],
+              result_url: urlHints.url,
+              final_url: outcome.last_url,
+              final_title: outcome.last_title
+            };
+            try {
+              const dataUrl = await takeScreenshotDataUrl();
+              const filename = [
+                safePathToken(from),
+                safePathToken(to),
+                safePathToken(date),
+                platform,
+                'result'
+              ].join('-') + '.png';
+              const screenshotPath = path.join(evidenceRoot, filename);
+              await writeFile(screenshotPath, decodeScreenshotDataUrl(dataUrl));
+              proof.screenshot_path = screenshotPath;
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              proof.screenshot_error = message;
+              warnings.push(`[${platform}] screenshot capture failed: ${message}`);
+            }
+            evidence[platform] = proof;
+          }
 
           if (outcome.ok) {
             mergedFlights.push(...outcome.flights);
@@ -1404,10 +1475,13 @@ export function registerFlightCommands(program: Command): void {
             top,
             sort: 'total_price_asc',
             output: 'json',
+            evidence_dir: captureEvidence ? evidenceRoot : null,
             continue_on_error: continueOnError
           },
           results: finalResults,
+          platform_result_urls: platformResultUrls,
           platform_status: platformStatus,
+          evidence: captureEvidence ? evidence : undefined,
           warnings
         });
       } catch (error) {

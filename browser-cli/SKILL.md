@@ -191,14 +191,17 @@ Execute predefined scripts for common tasks (limited by CSP, no arbitrary code e
 - `--top`: output top N after sorting/filtering
 - `--sort`: currently fixed to `total_price_asc`
 - `--output`: currently fixed to `json`
+- `--evidence-dir`: optional directory path to save per-platform screenshots (trust evidence)
 - `--continue-on-error`: continue when one platform fails and report warning/status
 
 #### Flight Query Output Contract
 
-`flight query` returns a JSON object with four top-level fields:
+`flight query` returns a JSON object with these top-level fields:
 - `query`: normalized input parameters
 - `results`: merged and sorted flights (by `price_tax_included` asc)
+- `platform_result_urls`: direct result-page URL hints for each queried platform
 - `platform_status`: per-platform attempts, parse count, qualified count, last url/title
+- `evidence` (optional): screenshot path/error and final page metadata per platform when `--evidence-dir` is set
 - `warnings`: non-fatal issues (stateful pages, platform failures, alias fallbacks)
 
 Recommended sequence:
@@ -255,6 +258,7 @@ browser-cli -t 180000 flight query \
   --top 30 \
   --sort total_price_asc \
   --output json \
+  --evidence-dir "artifacts/flight_tasks/evidence" \
   --continue-on-error \
   > "artifacts/flight_tasks/{FROM_IATA}-{TO_IATA}-{out_date}.json"
 
@@ -266,12 +270,14 @@ browser-cli -t 180000 flight query \
   --top 30 \
   --sort total_price_asc \
   --output json \
+  --evidence-dir "artifacts/flight_tasks/evidence" \
   --continue-on-error \
   > "artifacts/flight_tasks/{TO_IATA}-{FROM_IATA}-{ret_date}.json"
 ```
 
 Quality gate before final recommendation:
 - Check `platform_status` for each leg; report failed/partial platforms explicitly.
+- Include `platform_result_urls` + `evidence.*.screenshot_path` in final user-facing output for auditability.
 - If obvious anomaly prices appear (for example unrealistic outliers like tax-only values), filter them out before ranking and mark this assumption in output.
 - Always present at least two recommendation styles when possible:
   - Cheapest total (may be cross-platform)
