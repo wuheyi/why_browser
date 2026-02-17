@@ -231,6 +231,52 @@ for d in 2026-02-21 2026-02-22 2026-02-23; do
 done
 ```
 
+#### Round-trip Planning Rule (All Platforms)
+
+When users ask for a full trip plan (outbound + return), run **two one-way queries** and rank after merge:
+
+1. Outbound: `{FROM_IATA} -> {TO_IATA}` on `{out_date}`
+2. Return: `{TO_IATA} -> {FROM_IATA}` on `{ret_date}`
+3. Keep constraints aligned across both legs (`--start/--end`, `--direct-only`, `--continue-on-error`)
+4. Save each leg to its own JSON file, then compute:
+   - Best cross-platform round-trip total
+   - Best single-platform round-trip total (same app for both legs)
+
+Example:
+
+```bash
+mkdir -p artifacts/flight_tasks
+
+browser-cli -t 180000 flight query \
+  --platform all \
+  --from {FROM_IATA} --to {TO_IATA} --date {out_date} \
+  --start 06:00 --end 18:00 \
+  --direct-only \
+  --top 30 \
+  --sort total_price_asc \
+  --output json \
+  --continue-on-error \
+  > "artifacts/flight_tasks/{FROM_IATA}-{TO_IATA}-{out_date}.json"
+
+browser-cli -t 180000 flight query \
+  --platform all \
+  --from {TO_IATA} --to {FROM_IATA} --date {ret_date} \
+  --start 06:00 --end 18:00 \
+  --direct-only \
+  --top 30 \
+  --sort total_price_asc \
+  --output json \
+  --continue-on-error \
+  > "artifacts/flight_tasks/{TO_IATA}-{FROM_IATA}-{ret_date}.json"
+```
+
+Quality gate before final recommendation:
+- Check `platform_status` for each leg; report failed/partial platforms explicitly.
+- If obvious anomaly prices appear (for example unrealistic outliers like tax-only values), filter them out before ranking and mark this assumption in output.
+- Always present at least two recommendation styles when possible:
+  - Cheapest total (may be cross-platform)
+  - Lowest-cost same-platform plan (better booking convenience)
+
 ### City Code References
 
 - Human-readable reference: `browser-cli/references/city-codes.cn.md`

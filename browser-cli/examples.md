@@ -332,6 +332,79 @@ browser-cli flight query --platform all --from HGH --to INC --date 2026-02-21 \
   --continue-on-error | jq '.data.platform_status'
 ```
 
+## 往返行程最优方案（全平台）
+
+```bash
+# 示例：2/21 去程，2/24 返程（玩 3 天后返回）
+mkdir -p artifacts/flight_tasks
+
+browser-cli -t 180000 flight query \
+  --platform all \
+  --from HGH --to BJS --date 2026-02-21 \
+  --start 06:00 --end 18:00 \
+  --direct-only \
+  --top 30 \
+  --sort total_price_asc \
+  --output json \
+  --continue-on-error \
+  > artifacts/flight_tasks/hgh-bjs-2026-02-21.json
+
+browser-cli -t 180000 flight query \
+  --platform all \
+  --from BJS --to HGH --date 2026-02-24 \
+  --start 06:00 --end 18:00 \
+  --direct-only \
+  --top 30 \
+  --sort total_price_asc \
+  --output json \
+  --continue-on-error \
+  > artifacts/flight_tasks/bjs-hgh-2026-02-24.json
+
+# 1) 先看平台成功状态（两程都要看）
+jq '.data.platform_status' artifacts/flight_tasks/hgh-bjs-2026-02-21.json
+jq '.data.platform_status' artifacts/flight_tasks/bjs-hgh-2026-02-24.json
+
+# 2) 过滤明显异常低价（示例阈值 300，干线场景可用；按航线自行调整）
+MIN_PRICE=300
+
+# 3) 跨平台最便宜往返（去程可在 A 平台，返程可在 B 平台）
+jq -n \
+  --argjson min "$MIN_PRICE" \
+  --argfile out artifacts/flight_tasks/hgh-bjs-2026-02-21.json \
+  --argfile ret artifacts/flight_tasks/bjs-hgh-2026-02-24.json '
+  ($out.data.results | map(select(.price_tax_included >= $min)) | min_by(.price_tax_included)) as $o |
+  ($ret.data.results | map(select(.price_tax_included >= $min)) | min_by(.price_tax_included)) as $r |
+  {
+    outbound: $o,
+    return: $r,
+    total_price: ($o.price_tax_included + $r.price_tax_included)
+  }
+'
+
+# 4) 同平台最便宜往返（同一个 app 下单更省事）
+jq -n \
+  --argjson min "$MIN_PRICE" \
+  --argfile out artifacts/flight_tasks/hgh-bjs-2026-02-21.json \
+  --argfile ret artifacts/flight_tasks/bjs-hgh-2026-02-24.json '
+  def mins($x):
+    $x.data.results
+    | map(select(.price_tax_included >= $min))
+    | group_by(.platform)
+    | map(min_by(.price_tax_included));
+  (mins($out) | map({platform, platform_name, out:.})) as $o |
+  (mins($ret) | map({platform, platform_name, ret:.})) as $r |
+  [ $o[] as $a | $r[] as $b | select($a.platform == $b.platform) |
+    {
+      platform: $a.platform,
+      platform_name: $a.platform_name,
+      outbound: $a.out,
+      return: $b.ret,
+      total_price: ($a.out.price_tax_included + $b.ret.price_tax_included)
+    }
+  ] | sort_by(.total_price) | .[0]
+'
+```
+
 ## 平台失败重试模板（航班抓取）
 
 ```bash
