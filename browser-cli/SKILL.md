@@ -235,7 +235,7 @@ Practical notes:
 - After direct navigation, still run `snapshot/get-text/get-html` checks to confirm actual list/no-data status.
 - In this workflow, **Qunar + JD are login-first sites**. If not logged in, pause extraction.
 - If login is required, ask user: `跳过该站点` or `先登录后继续` before further actions.
-- JD `/flightList` is state-dependent; if route/date does not match expectation, go back to home and click search once.
+- JD `/flightList` is strongly state-dependent; URL params are often ignored. Prefer home popup workflow (select dep/arr/date, then click search).
 - If redirected to `plogin.m.jd.com`, complete login first, then resume extraction.
 
 ### Form Automation
@@ -434,7 +434,7 @@ Practical notes:
 
 ### Flight Search Experience (JD / 京东机票)
 
-For JD flight (`https://jipiao.m.jd.com/`), use **home setup + result-page date switch**.
+For JD flight (`https://jipiao.m.jd.com/`), use **home popup-search setup** (dep/arr/date must be selected from popups).
 
 ```bash
 # 1) Open home and wait render
@@ -442,28 +442,53 @@ browser-cli navigate "https://jipiao.m.jd.com/"
 browser-cli wait --ms 6000
 browser-cli snapshot --full-page --max-chars 24000
 
-# 2) Set route on home (from/to) and search
-browser-cli click e2            # from city
-browser-cli click e4            # to city
-browser-cli click e10           # search button
-browser-cli wait --ms 7000
+# 2) Click departure field (index=2) -> city popup
+browser-cli click e2
+browser-cli wait --ms 2000
+browser-cli snapshot --full-page --max-chars 24000
 
-# 3) Confirm result page
+# 3) In popup, fill search input and click result row (must click row, not only fill)
+browser-cli fill e0 "{dep_city_zh}"
+browser-cli wait --ms 1200
+browser-cli snapshot --full-page --max-chars 24000
+browser-cli click e3            # example matched row like "城市 {dep_city_zh} {FROM_IATA} 中国"
+browser-cli wait --ms 2500
+
+# 4) Click arrival field (index=4) -> popup -> fill/select
+browser-cli click e4
+browser-cli wait --ms 2000
+browser-cli snapshot --full-page --max-chars 24000
+browser-cli fill e0 "{arr_city_zh}"
+browser-cli wait --ms 1200
+browser-cli snapshot --full-page --max-chars 24000
+browser-cli click e3            # example matched row
+browser-cli wait --ms 2500
+
+# 5) Click date field (index=5) -> date popup -> click target date cell
+browser-cli click e5
+browser-cli wait --ms 2000
+browser-cli snapshot --full-page --max-chars 26000
+browser-cli click e5            # example target cell for {dep_date}
+browser-cli wait --ms 2500
+
+# 6) Click search
+browser-cli click e10
+browser-cli wait --ms 8000
 browser-cli get-url             # expected: .../flightList
-browser-cli snapshot --full-page --max-chars 26000
-
-# 4) Switch date from top date chips (more stable than home date popup)
-browser-cli click e2            # example chip containing target date (e.g. {MM-DD})
-browser-cli wait --ms 5000
-browser-cli snapshot --full-page --max-chars 26000
+browser-cli snapshot --full-page --max-chars 32000
 ```
 
 Practical notes:
 - In this workflow, JD should be treated as login-required before extraction.
 - If redirected to login, ask user whether to skip JD or login first, then continue.
 - JD may redirect to login (`plogin.m.jd.com/login?...returnurl=...`); login first, then continue.
-- Home date picker can be unstable in automation; selecting target date on result-page top date chips is usually more reliable.
-- Verify selected date chip text (for example `{MM-DD}`) before reporting prices.
+- JD city/date pickers are popup-based. `fill` alone is not enough; you must click a matched popup row to apply selection.
+- Popup result rows are often composite labels (for example `城市 {city_zh} {IATA} 中国`), not pure city text.
+- Re-run `snapshot` before every click in popup; refs are short-lived and easy to become stale.
+- A robust pattern is: `snapshot -> resolve ref -> click -> wait -> snapshot` for each field.
+- If first search click stays on home page, click `飞机票查询` one more time and verify URL becomes `/flightList`.
+- If result page shows `未获取到航班信息，请稍后重试`, click `重新搜索` once before concluding no data.
+- Verify home summary line and date text are correct before search (route `{dep_city_zh} -> {arr_city_zh}`, date `{dep_date}`).
 - Flight row text often includes two prices like `¥460 ¥429 已省31`; use the latter as current displayed adult price.
 - Labels like `含共享` indicate codeshare flights; keep this flag in structured output when needed.
 
@@ -490,6 +515,9 @@ browser-cli scroll-into-view "#footer"
 | Element not found | Run `snapshot` first, use `wait --selector` |
 | Redirected to login page | Complete login manually, then continue from result page/home and rerun `snapshot` |
 | Qunar/JD not logged in | Ask user `skip` or `login first`, then continue only after user choice |
+| JD city/date not applied | In popup: fill search input, then click matched row/date cell to commit selection |
+| JD search click has no navigation | Click `飞机票查询` again and verify URL is `/flightList` |
+| JD shows `未获取到航班信息` | Click `重新搜索` once, then re-check list before concluding no flights |
 | Rich text editor not working | Try `input-text` instead of `fill` |
 | Shadow DOM elements invisible | Use `shadow-input` command |
 | Image download fails | Check if URL is accessible, try `eval findImages` first |
