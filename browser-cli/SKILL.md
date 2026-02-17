@@ -205,16 +205,26 @@ Practical rules:
 - `truncated=false` does not guarantee useful content: virtualization/lazy render can still hide key rows.
 - Prefer one clear fallback path over repeated blind retries.
 
+Placeholder conventions (flight examples):
+- Always use placeholders in this skill; do not hardcode specific routes or dates in reusable instructions.
+- `{from_iata_lc}` / `{to_iata_lc}`: lower-case 3-letter IATA codes.
+- `{FROM_IATA}` / `{TO_IATA}`: upper-case 3-letter IATA codes.
+- `{dep_date}`: departure date in `YYYY-MM-DD`.
+- `{dep_city_zh}` / `{arr_city_zh}`: Chinese city names for URL params that require city text.
+
 ### Result-URL First (Flights)
 
 When route/date are already known, use result-page URLs directly before trying form operations.
 
 ```bash
 # Ctrip
-browser-cli navigate "https://flights.ctrip.com/online/list/oneway-hgh-inc?depdate=2026-02-18"
+browser-cli navigate "https://flights.ctrip.com/online/list/oneway-{from_iata_lc}-{to_iata_lc}?depdate={dep_date}"
 
 # Qunar
-browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=杭州&searchArrivalAirport=银川&searchDepartureTime=2026-02-18&startSearch=true"
+browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport={dep_city_zh}&searchArrivalAirport={arr_city_zh}&searchDepartureTime={dep_date}&startSearch=true"
+
+# Tongcheng (LY)
+browser-cli navigate "https://www.ly.com/flights/itinerary/oneway/{FROM_IATA}-{TO_IATA}?date={dep_date}"
 
 # JD (stateful result page, usually entered after click-search)
 browser-cli navigate "https://jipiao.m.jd.com/flightList"
@@ -288,7 +298,7 @@ For Ctrip flight result pages, prefer **snapshot-first + lazy-load completion + 
 
 ```bash
 # 1) Navigate and wait for async render
-browser-cli navigate "https://flights.ctrip.com/online/list/oneway-wnz-inc?depdate=2026-02-18"
+browser-cli navigate "https://flights.ctrip.com/online/list/oneway-{from_iata_lc}-{to_iata_lc}?depdate={dep_date}"
 browser-cli wait --ms 5000
 
 # 2) First pass: full snapshot
@@ -362,7 +372,7 @@ For Qunar (`https://flight.qunar.com/`), treat result extraction as a **paginate
 
 ```bash
 # 1) Navigate to result page and wait for list render
-browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport=杭州&searchArrivalAirport=银川&searchDepartureTime=2026-02-18&startSearch=true"
+browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport={dep_city_zh}&searchArrivalAirport={arr_city_zh}&searchDepartureTime={dep_date}&startSearch=true"
 browser-cli wait --ms 3000
 
 # 2) First pass: full snapshot
@@ -392,8 +402,35 @@ Practical notes:
 - Always run `.m-page` snapshot before finishing; if `2` or `下一页` exists, page 2 is mandatory.
 - Re-snapshot the pager after page switch, because `e*` refs are page-local and may become stale.
 - Prefer parsing price from `aria-label="报价：xxxx元"` in row HTML.
-- Transfer routes can be detected from transfer text like `转西安` / `转北京`; direct routes usually have no transfer block.
+- Transfer routes can be detected from transfer text like `转{中转城市}`; direct routes usually have no transfer block.
 - Keep output structured by page (`page=1/2`) first, then merge/sort by price.
+
+### Flight Search Experience (Tongcheng / LY)
+
+For Tongcheng (`https://www.ly.com/flights/home`), direct result URLs are stable and should be preferred.
+
+```bash
+# 1) Direct navigation to one-way result page
+browser-cli navigate "https://www.ly.com/flights/itinerary/oneway/{FROM_IATA}-{TO_IATA}?date={dep_date}"
+browser-cli wait --ms 6000
+
+# 2) First pass: full snapshot
+browser-cli snapshot --full-page --max-chars 22000
+
+# 3) Pull list container text/html
+browser-cli get-text ".dataListContainer"
+browser-cli get-html ".dataListContainer" --outer
+
+# 4) Check no-data vs list rows
+browser-cli get-count ".flight-no-data"
+browser-cli get-count ".flight-item"
+```
+
+Practical notes:
+- Tongcheng no-data state is explicit (`.flight-no-data` and text like `没有对应航班`).
+- A valid list usually appears in `.dataListContainer .flight-item` with visible `¥xxx起` price blocks.
+- For zero-result routes, verify both DOM text and embedded state data (`book1.flightLists: []`) when needed.
+- Date text in list header (for example `{MM}月{DD}日`) should match requested date before reporting results.
 
 ### Flight Search Experience (JD / 京东机票)
 
@@ -416,7 +453,7 @@ browser-cli get-url             # expected: .../flightList
 browser-cli snapshot --full-page --max-chars 26000
 
 # 4) Switch date from top date chips (more stable than home date popup)
-browser-cli click e2            # example chip containing target date (e.g. 02-18)
+browser-cli click e2            # example chip containing target date (e.g. {MM-DD})
 browser-cli wait --ms 5000
 browser-cli snapshot --full-page --max-chars 26000
 ```
@@ -426,7 +463,7 @@ Practical notes:
 - If redirected to login, ask user whether to skip JD or login first, then continue.
 - JD may redirect to login (`plogin.m.jd.com/login?...returnurl=...`); login first, then continue.
 - Home date picker can be unstable in automation; selecting target date on result-page top date chips is usually more reliable.
-- Verify selected date chip text (for example `02-18`) before reporting prices.
+- Verify selected date chip text (for example `{MM-DD}`) before reporting prices.
 - Flight row text often includes two prices like `¥460 ¥429 已省31`; use the latter as current displayed adult price.
 - Labels like `含共享` indicate codeshare flights; keep this flag in structured output when needed.
 
