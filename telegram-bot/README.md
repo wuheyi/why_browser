@@ -14,7 +14,7 @@ Telegram bot for flight price assistant using local `codex app-server` and your 
   - `/cancel`
   - `/help`
 - Asynchronous queue with global concurrency = 1
-- Streaming output: Codex deltas are pushed to Telegram in near real-time
+- Final-only output mode: one reply is sent after turn completion (no streaming deltas)
 - Raw passthrough output: final Codex output is delivered without rewriting (split into Telegram-safe chunks)
 - Preflight health check before each user turn:
   - `browser-cli server status`
@@ -69,6 +69,7 @@ Notes:
 - PID file is `~/.telegram-flight-bot/telegram-bot.pid`
 - `stop` first sends `SIGTERM`, then `SIGKILL` if still alive after 10s
 - `status` reports `running (pid ...)` or `stopped`
+- Bot replies now try Telegram Markdown rendering first, then automatically fall back to plain text if Telegram rejects a chunk.
 
 ## Notes
 

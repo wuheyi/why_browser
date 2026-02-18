@@ -1,6 +1,11 @@
 import type { Logger } from 'pino';
 import type { Telegram } from 'telegraf';
 
+export interface SendRawTextOptions {
+  parseMode?: 'Markdown';
+  collectMessageIds?: number[];
+}
+
 export function splitTelegramText(text: string, maxLen: number): string[] {
   if (text.length <= maxLen) return [text];
 
@@ -29,21 +34,83 @@ export function splitTelegramText(text: string, maxLen: number): string[] {
   return chunks;
 }
 
+function getErrorDescription(error: unknown): string {
+  if (typeof error === 'string') return error;
+  if (error instanceof Error) return error.message;
+
+  if (error && typeof error === 'object') {
+    const maybeResponse = (error as { response?: { description?: unknown } }).response;
+    const description = maybeResponse?.description;
+    if (typeof description === 'string' && description) {
+      return description;
+    }
+  }
+
+  return String(error);
+}
+
+function isTelegramEntityParseError(error: unknown): boolean {
+  const description = getErrorDescription(error).toLowerCase();
+  return description.includes("can't parse entities");
+}
+
 export async function sendRawText(
   telegram: Telegram,
   chatId: number,
   text: string,
   maxLen: number,
-  logger: Logger
+  logger: Logger,
+  options?: SendRawTextOptions
 ): Promise<void> {
   const payload = text.length > 0 ? text : '[empty output]';
   const chunks = splitTelegramText(payload, maxLen);
+  const parseMode = options?.parseMode;
 
   for (const [index, chunk] of chunks.entries()) {
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
-        await telegram.sendMessage(chatId, chunk);
+        if (parseMode) {
+          try {
+            if (options?.collectMessageIds) {
+              const sent = await telegram.sendMessage(chatId, chunk, { parse_mode: parseMode });
+              options.collectMessageIds.push(sent.message_id);
+            } else {
+              await telegram.sendMessage(chatId, chunk, { parse_mode: parseMode });
+            }
+            lastError = null;
+            break;
+          } catch (parseError) {
+            if (!isTelegramEntityParseError(parseError)) {
+              throw parseError;
+            }
+
+            logger.warn(
+              {
+                chatId,
+                index,
+                parseMode,
+                error: getErrorDescription(parseError)
+              },
+              'markdown render failed for chunk; fallback to plain text'
+            );
+            if (options?.collectMessageIds) {
+              const sent = await telegram.sendMessage(chatId, chunk);
+              options.collectMessageIds.push(sent.message_id);
+            } else {
+              await telegram.sendMessage(chatId, chunk);
+            }
+            lastError = null;
+            break;
+          }
+        } else {
+          if (options?.collectMessageIds) {
+            const sent = await telegram.sendMessage(chatId, chunk);
+            options.collectMessageIds.push(sent.message_id);
+          } else {
+            await telegram.sendMessage(chatId, chunk);
+          }
+        }
         lastError = null;
         break;
       } catch (error) {
@@ -53,7 +120,7 @@ export async function sendRawText(
             chatId,
             index,
             attempt,
-            error: error instanceof Error ? error.message : String(error)
+            error: getErrorDescription(error)
           },
           'failed to send telegram chunk'
         );
@@ -84,6 +151,7 @@ export class TelegramDeltaStreamer {
   private closed = false;
   private chain: Promise<void> = Promise.resolve();
   private readonly flushIntervalMs: number;
+  private readonly sentMessageIds: number[] = [];
 
   constructor(
     private readonly telegram: Telegram,
@@ -122,7 +190,9 @@ export class TelegramDeltaStreamer {
 
     this.chain = this.chain
       .then(async () => {
-        await sendRawText(this.telegram, this.chatId, payload, this.maxLen, this.logger);
+        await sendRawText(this.telegram, this.chatId, payload, this.maxLen, this.logger, {
+          collectMessageIds: this.sentMessageIds
+        });
       })
       .catch((error) => {
         this.logger.warn(
@@ -142,5 +212,9 @@ export class TelegramDeltaStreamer {
     }
     await this.flush();
     await this.chain;
+  }
+
+  getSentMessageIds(): number[] {
+    return [...this.sentMessageIds];
   }
 }
