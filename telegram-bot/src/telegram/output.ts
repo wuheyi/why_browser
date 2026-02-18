@@ -65,6 +65,60 @@ function renderTableAsCodeBlock(rows: string[][]): string[] {
   return ['```text', ...alignedLines, '```'];
 }
 
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'");
+}
+
+function stripHtmlTags(text: string): string {
+  return decodeHtmlEntities(text.replace(/<[^>]+>/g, ''));
+}
+
+function normalizeHtmlLikeToMarkdown(text: string): string {
+  let output = text.replace(/\r\n/g, '\n');
+
+  output = output.replace(/<\s*br\s*\/?\s*>/gi, '\n');
+  output = output.replace(/<\s*\/\s*p\s*>/gi, '\n\n');
+  output = output.replace(/<\s*p\b[^>]*>/gi, '');
+  output = output.replace(/<\s*\/\s*div\s*>/gi, '\n');
+  output = output.replace(/<\s*div\b[^>]*>/gi, '');
+  output = output.replace(/<\s*\/?\s*ol\b[^>]*>/gi, '\n');
+  output = output.replace(/<\s*\/?\s*ul\b[^>]*>/gi, '\n');
+  output = output.replace(/<\s*li\b[^>]*>/gi, '- ');
+  output = output.replace(/<\s*\/\s*li\s*>/gi, '\n');
+
+  output = output.replace(/<\s*(?:strong|b)\b[^>]*>/gi, '**');
+  output = output.replace(/<\s*\/\s*(?:strong|b)\s*>/gi, '**');
+  output = output.replace(/<\s*(?:em|i)\b[^>]*>/gi, '_');
+  output = output.replace(/<\s*\/\s*(?:em|i)\s*>/gi, '_');
+
+  output = output.replace(/<\s*pre\b[^>]*>/gi, '\n```text\n');
+  output = output.replace(/<\s*\/\s*pre\s*>/gi, '\n```\n');
+  output = output.replace(/<\s*code\b[^>]*>/gi, '`');
+  output = output.replace(/<\s*\/\s*code\s*>/gi, '`');
+
+  output = output.replace(
+    /<a\b[^>]*href\s*=\s*(['"])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi,
+    (_match, _quote, url, label) => {
+      const textLabel = stripHtmlTags(label).trim() || String(url);
+      return `[${textLabel}](${String(url)})`;
+    }
+  );
+
+  output = output.replace(/<[^>]+>/g, '');
+  output = decodeHtmlEntities(output);
+
+  return output
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function normalizeForTelegram(text: string): string {
   const normalized = text.replace(/\r\n/g, '\n');
   const lines = normalized.split('\n');
@@ -159,6 +213,10 @@ function applyInlineMarkdownToHtml(line: string): string {
     return hold(`<b>${escapeHtml(bold)}</b>`);
   });
 
+  working = working.replace(/_([^_\n]+)_/g, (_m, italic) => {
+    return hold(`<i>${escapeHtml(italic)}</i>`);
+  });
+
   working = escapeHtml(working);
 
   working = working.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
@@ -207,10 +265,23 @@ function convertToTelegramHtml(text: string): string {
   return output.join('\n');
 }
 
-function getErrorDescription(error: unknown): string {
-  if (typeof error === 'string') return error;
-  if (error instanceof Error) return error.message;
+function htmlToPlainText(text: string): string {
+  const withLinks = text.replace(
+    /<a\b[^>]*href\s*=\s*(['"])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi,
+    (_match, _quote, url, label) => {
+      const title = stripHtmlTags(label).trim() || String(url);
+      return `${title} (${String(url)})`;
+    }
+  );
 
+  return stripHtmlTags(
+    withLinks
+      .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+      .replace(/<\s*\/\s*(?:p|div|li|ol|ul|pre)\s*>/gi, '\n')
+  ).replace(/\n{3,}/g, '\n\n');
+}
+
+function getErrorDescription(error: unknown): string {
   if (error && typeof error === 'object') {
     const maybeResponse = (error as { response?: { description?: unknown } }).response;
     const description = maybeResponse?.description;
@@ -218,6 +289,9 @@ function getErrorDescription(error: unknown): string {
       return description;
     }
   }
+
+  if (typeof error === 'string') return error;
+  if (error instanceof Error) return error.message;
 
   return String(error);
 }
@@ -247,18 +321,31 @@ export async function sendRawText(
 ): Promise<void> {
   const payloadRaw = text.length > 0 ? text : '[empty output]';
   const parseMode = options?.parseMode;
-  const normalized = normalizeForTelegram(payloadRaw);
-  const payload = parseMode === 'HTML' ? convertToTelegramHtml(normalized) : normalized;
-  const chunks = splitTelegramText(payload, maxLen);
+  const normalized = normalizeForTelegram(normalizeHtmlLikeToMarkdown(payloadRaw));
+  const sourceLimit = parseMode === 'HTML'
+    ? Math.max(200, Math.min(maxLen - 50, Math.floor(maxLen * 0.6)))
+    : maxLen;
+  const sourceChunks = splitTelegramText(normalized, sourceLimit);
 
-  for (const [index, chunk] of chunks.entries()) {
+  for (const [index, sourceChunk] of sourceChunks.entries()) {
+    let chunk = parseMode === 'HTML' ? convertToTelegramHtml(sourceChunk) : sourceChunk;
+    let chunkParseMode = parseMode;
     let lastError: unknown = null;
+
+    if (chunk.length > maxLen) {
+      logger.warn(
+        { chatId, index, chunkLength: chunk.length, maxLen },
+        'formatted chunk too large; fallback to plain source chunk'
+      );
+      chunk = sourceChunk;
+      chunkParseMode = undefined;
+    }
 
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
-        if (parseMode) {
+        if (chunkParseMode) {
           try {
-            await telegram.sendMessage(chatId, chunk, buildSendOptions(parseMode));
+            await telegram.sendMessage(chatId, chunk, buildSendOptions(chunkParseMode));
             lastError = null;
             break;
           } catch (parseError) {
@@ -266,16 +353,20 @@ export async function sendRawText(
               throw parseError;
             }
 
+            const fallbackText = chunkParseMode === 'HTML'
+              ? htmlToPlainText(chunk)
+              : sourceChunk;
+
             logger.warn(
               {
                 chatId,
                 index,
-                parseMode,
+                chunkParseMode,
                 error: getErrorDescription(parseError)
               },
               'formatted render failed for chunk; fallback to plain text'
             );
-            await telegram.sendMessage(chatId, chunk, buildSendOptions());
+            await telegram.sendMessage(chatId, fallbackText || sourceChunk, buildSendOptions());
             lastError = null;
             break;
           }
@@ -304,7 +395,7 @@ export async function sendRawText(
         {
           chatId,
           index,
-          totalChunks: chunks.length,
+          totalChunks: sourceChunks.length,
           textLength: chunk.length,
           lastError: lastError instanceof Error ? lastError.message : String(lastError),
           raw: chunk

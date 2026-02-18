@@ -74,6 +74,7 @@ Notes:
 - Bot replies now use Telegram `HTML` rendering first, then automatically fall back to plain text if Telegram rejects a chunk.
 - Markdown tables are auto-converted to fenced code blocks for better Telegram readability.
 - Web page preview is disabled to avoid large link cards interrupting result readability.
+- HTML-like model output is normalized before sending (unsupported tags are converted), and fallback text strips tags to avoid raw `<...>` leaking to users.
 - While a job is running, the bot shows Telegram native "typing..." status instead of verbose acceptance text with job IDs.
 
 ## Notes
