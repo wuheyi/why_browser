@@ -28,6 +28,13 @@ browser-cli snapshot
 browser-cli click e1
 ```
 
+## Screenshot Policy (Default Off)
+
+- Do not run screenshot actions by default.
+- Only run screenshot commands when the user explicitly asks for screenshots, visual proof, or evidence deliverables.
+- For flight tasks, do not use `flight shot` and do not add `--evidence-dir` unless explicitly requested.
+- Default extraction/reporting should rely on structured text data (`snapshot`, `get-text`, `get-html`, `flight query` JSON).
+
 ## CLI/Plugin Maintenance Rules
 
 - If CLI source changes, rebuild and reinstall globally before verification:
@@ -179,7 +186,7 @@ Execute predefined scripts for common tasks (limited by CSP, no arbitrary code e
 | `flight code --city <name>` | Lookup city IATA by Chinese/English alias |
 | `flight code --iata <code>` | Reverse lookup city by IATA |
 | `flight url --platform <p> --from <IATA> --to <IATA> --date <YYYY-MM-DD>` | Build result URL for one platform |
-| `flight shot --platform <p> --flight-no <NO> [--from ... --to ... --date ...]` | Locate a target flight row (snapshot-first) and screenshot it |
+| `flight shot --platform <p> --flight-no <NO> [--from ... --to ... --date ...]` | Locate a target flight row (snapshot-first) and screenshot it (only when explicitly requested) |
 | `flight query --platform <p\\|all> --from <IATA> --to <IATA> --date <YYYY-MM-DD> ...` | Query one/all platforms and return structured JSON |
 
 #### Flight Query Options
@@ -192,7 +199,7 @@ Execute predefined scripts for common tasks (limited by CSP, no arbitrary code e
 - `--top`: output top N after sorting/filtering
 - `--sort`: currently fixed to `total_price_asc`
 - `--output`: currently fixed to `json`
-- `--evidence-dir`: optional directory path to save per-platform screenshots (trust evidence)
+- `--evidence-dir`: optional screenshot evidence directory; use only when user explicitly asks for screenshots/proof
 - `--continue-on-error`: continue when one platform fails and report warning/status
 
 #### Flight Shot Options
@@ -210,6 +217,7 @@ Behavior notes:
 - Locator is **snapshot-first**: it scans selector-scoped/full snapshots to find a nearby `ref` for the target flight number, then `scrollIntoView` and screenshots.
 - If snapshot cannot return a usable ref, it falls back to HTML row selectors (`ctrip/qunar/tongcheng/fliggy`) and retries scroll+shot.
 - For **Fliggy**, the notify popup (`我知道了`) is auto-dismissed before locating and again before screenshot.
+- `flight shot` is not part of default flow for ranking/reporting; use it only for explicit screenshot requests.
 
 #### Flight Query Output Contract
 
@@ -275,7 +283,6 @@ browser-cli -t 180000 flight query \
   --top 30 \
   --sort total_price_asc \
   --output json \
-  --evidence-dir "artifacts/flight_tasks/evidence" \
   --continue-on-error \
   > "artifacts/flight_tasks/{FROM_IATA}-{TO_IATA}-{out_date}.json"
 
@@ -287,14 +294,25 @@ browser-cli -t 180000 flight query \
   --top 30 \
   --sort total_price_asc \
   --output json \
-  --evidence-dir "artifacts/flight_tasks/evidence" \
   --continue-on-error \
   > "artifacts/flight_tasks/{TO_IATA}-{FROM_IATA}-{ret_date}.json"
 ```
 
+Only when user explicitly asks for screenshots/evidence:
+
+```bash
+browser-cli -t 180000 flight query \
+  --platform all \
+  --from {FROM_IATA} --to {TO_IATA} --date {out_date} \
+  --output json \
+  --evidence-dir "artifacts/flight_tasks/evidence" \
+  --continue-on-error
+```
+
 Quality gate before final recommendation:
 - Check `platform_status` for each leg; report failed/partial platforms explicitly.
-- Include `platform_result_urls` + `evidence.*.screenshot_path` in final user-facing output for auditability.
+- Include `platform_result_urls` in final user-facing output.
+- Include `evidence.*.screenshot_path` only when `--evidence-dir` is explicitly enabled by user request.
 - If obvious anomaly prices appear (for example unrealistic outliers like tax-only values), filter them out before ranking and mark this assumption in output.
 - Always present at least two recommendation styles when possible:
   - Cheapest total (may be cross-platform)
