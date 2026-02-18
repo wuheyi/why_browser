@@ -21,6 +21,7 @@ function printUsage(): void {
 
 Commands:
   start    Start bot in background
+  restart  Restart bot
   stop     Stop running bot
   status   Show bot status`);
 }
@@ -153,6 +154,11 @@ async function stopBot(): Promise<void> {
   console.log(`killed (pid ${pid})`);
 }
 
+async function restartBot(): Promise<void> {
+  await stopBot();
+  await startBot();
+}
+
 function showStatus(): void {
   const pid = readPidFile();
   if (pid === null) {
@@ -178,6 +184,10 @@ async function main(): Promise<void> {
 
   if (command === 'start') {
     await startBot();
+    return;
+  }
+  if (command === 'restart') {
+    await restartBot();
     return;
   }
   if (command === 'stop') {

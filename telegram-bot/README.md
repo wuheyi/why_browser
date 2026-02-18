@@ -59,6 +59,7 @@ After that, you can manage the bot with:
 
 ```bash
 telegram-flight-bot start
+telegram-flight-bot restart
 telegram-flight-bot stop
 telegram-flight-bot status
 ```
@@ -68,10 +69,12 @@ Notes:
 - `start` runs in background and writes logs to `~/.telegram-flight-bot/bot.out`
 - PID file is `~/.telegram-flight-bot/telegram-bot.pid`
 - `stop` first sends `SIGTERM`, then `SIGKILL` if still alive after 10s
+- `restart` runs `stop` then `start`
 - `status` reports `running (pid ...)` or `stopped`
 - Bot replies now use Telegram `HTML` rendering first, then automatically fall back to plain text if Telegram rejects a chunk.
 - Markdown tables are auto-converted to fenced code blocks for better Telegram readability.
 - Web page preview is disabled to avoid large link cards interrupting result readability.
+- While a job is running, the bot shows Telegram native "typing..." status instead of verbose acceptance text with job IDs.
 
 ## Notes
 

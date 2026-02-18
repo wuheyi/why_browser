@@ -25,6 +25,8 @@ function normalizePreview(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim();
 }
 
+const TYPING_ACTION_INTERVAL_MS = 4000;
+
 function buildHelpText(): string {
   return [
     'Commands:',
@@ -226,11 +228,11 @@ export class TelegramFlightBot {
         }
       );
 
-      const queueMsg = position > 1
-        ? `Accepted job ${job.jobId}. Queue position: ${position}.`
-        : `Accepted job ${job.jobId}. Running now.`;
-
-      await ctx.reply(queueMsg);
+      if (position > 1) {
+        await ctx.reply(`已加入队列，前面还有 ${position - 1} 个任务。`);
+      } else {
+        await ctx.telegram.sendChatAction(chatId, 'typing');
+      }
 
       task.catch((error) => {
         this.logger.error(
@@ -258,67 +260,72 @@ export class TelegramFlightBot {
   }
 
   private async runJob(telegram: Telegram, job: Job): Promise<void> {
-    this.jobQueue.bindCurrentCanceler(async () => {
-      await this.appServer.turnAbort(job.conversationId);
-    });
+    const stopTyping = this.startTypingIndicator(telegram, job.chatId);
+    try {
+      this.jobQueue.bindCurrentCanceler(async () => {
+        await this.appServer.turnAbort(job.conversationId);
+      });
 
-    const health = await runBrowserHealthCheck(
-      this.config.browserCliHealthcheckCmd,
-      this.config.codexAppServerCwd,
-      this.config.browserHealthcheckTimeoutMs,
-      this.logger
-    );
-
-    if (!health.ok) {
-      await sendRawText(
-        telegram,
-        job.chatId,
-        `[preflight failed] ${health.message}`,
-        this.config.maxTelegramMsgLen,
+      const health = await runBrowserHealthCheck(
+        this.config.browserCliHealthcheckCmd,
+        this.config.codexAppServerCwd,
+        this.config.browserHealthcheckTimeoutMs,
         this.logger
       );
-      throw new Error(health.message);
-    }
 
-    await this.appServer.ensureConversationReady(job.conversationId);
-    await this.appServer.ensureConversationListener(job.conversationId);
-
-    let lastAgentSnapshot = '';
-
-    const onTurnEvent = (event: AppServerEvent): void => {
-      switch (event.eventType) {
-        case 'agent_message_delta': {
-          const delta = typeof event.msg.delta === 'string' ? event.msg.delta : '';
-          if (delta) {
-            lastAgentSnapshot += delta;
-          }
-          break;
-        }
-        case 'agent_message': {
-          const message = typeof event.msg.message === 'string' ? event.msg.message : '';
-          if (!message) break;
-          lastAgentSnapshot = message;
-          break;
-        }
-        case 'stream_error': {
-          const message = typeof event.msg.message === 'string' ? event.msg.message : '';
-          if (message) {
-            this.logger.warn({ message }, 'received stream_error event');
-          }
-          break;
-        }
-        default:
-          break;
+      if (!health.ok) {
+        await sendRawText(
+          telegram,
+          job.chatId,
+          `[preflight failed] ${health.message}`,
+          this.config.maxTelegramMsgLen,
+          this.logger
+        );
+        throw new Error(health.message);
       }
-    };
 
-    await this.appServer.turnCreate(job.conversationId, job.userText);
-    const result = await this.appServer.waitForTurnResult(
-      job.conversationId,
-      this.config.turnTimeoutMs,
-      onTurnEvent
-    );
-    await this.sendTurnResult(telegram, job.chatId, result, lastAgentSnapshot);
+      await this.appServer.ensureConversationReady(job.conversationId);
+      await this.appServer.ensureConversationListener(job.conversationId);
+
+      let lastAgentSnapshot = '';
+
+      const onTurnEvent = (event: AppServerEvent): void => {
+        switch (event.eventType) {
+          case 'agent_message_delta': {
+            const delta = typeof event.msg.delta === 'string' ? event.msg.delta : '';
+            if (delta) {
+              lastAgentSnapshot += delta;
+            }
+            break;
+          }
+          case 'agent_message': {
+            const message = typeof event.msg.message === 'string' ? event.msg.message : '';
+            if (!message) break;
+            lastAgentSnapshot = message;
+            break;
+          }
+          case 'stream_error': {
+            const message = typeof event.msg.message === 'string' ? event.msg.message : '';
+            if (message) {
+              this.logger.warn({ message }, 'received stream_error event');
+            }
+            break;
+          }
+          default:
+            break;
+        }
+      };
+
+      await this.appServer.turnCreate(job.conversationId, job.userText);
+      const result = await this.appServer.waitForTurnResult(
+        job.conversationId,
+        this.config.turnTimeoutMs,
+        onTurnEvent
+      );
+      await this.sendTurnResult(telegram, job.chatId, result, lastAgentSnapshot);
+    } finally {
+      stopTyping();
+    }
   }
 
   private async sendTurnResult(
@@ -358,5 +365,39 @@ export class TelegramFlightBot {
       default:
         return;
     }
+  }
+
+  private startTypingIndicator(telegram: Telegram, chatId: number): () => void {
+    let stopped = false;
+    let timer: NodeJS.Timeout | null = null;
+
+    const tick = async (): Promise<void> => {
+      if (stopped) return;
+
+      try {
+        await telegram.sendChatAction(chatId, 'typing');
+      } catch (error) {
+        this.logger.debug(
+          { chatId, error: error instanceof Error ? error.message : String(error) },
+          'failed to send typing action'
+        );
+      } finally {
+        if (!stopped) {
+          timer = setTimeout(() => {
+            void tick();
+          }, TYPING_ACTION_INTERVAL_MS);
+        }
+      }
+    };
+
+    void tick();
+
+    return () => {
+      stopped = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
   }
 }
