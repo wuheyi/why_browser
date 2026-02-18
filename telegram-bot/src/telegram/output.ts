@@ -65,7 +65,7 @@ function renderTableAsCodeBlock(rows: string[][]): string[] {
   return ['```text', ...alignedLines, '```'];
 }
 
-function normalizeTelegramMarkdown(text: string): string {
+function normalizeForTelegram(text: string): string {
   const normalized = text.replace(/\r\n/g, '\n');
   const lines = normalized.split('\n');
   const output: string[] = [];
@@ -114,69 +114,94 @@ function normalizeTelegramMarkdown(text: string): string {
       continue;
     }
 
-    const updatedLine = line.replace(/<((?:https?|tg):\/\/[^>\s]+)>/g, '$1');
-
-    output.push(updatedLine);
+    output.push(line.replace(/<((?:https?|tg):\/\/[^>\s]+)>/g, '$1'));
     index += 1;
   }
 
   return output.join('\n');
 }
 
-function escapeMarkdownV2Text(text: string): string {
-  return text.replace(/([_*\[\]()~`>#+\-=|{}.!\\])/g, '\\$1');
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-function escapeMarkdownV2Code(text: string): string {
-  return text.replace(/\\/g, '\\\\').replace(/`/g, '\\`');
+function escapeHtmlAttr(text: string): string {
+  return escapeHtml(text);
 }
 
-function escapeMarkdownV2Url(url: string): string {
-  return url.replace(/\\/g, '\\\\').replace(/\)/g, '\\)');
+function applyInlineMarkdownToHtml(line: string): string {
+  const placeholders: string[] = [];
+  const hold = (html: string): string => {
+    const id = placeholders.push(html) - 1;
+    return `@@TGHTML${id}@@`;
+  };
+
+  let working = line;
+
+  working = working.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, text, url) => {
+    return hold(`<a href="${escapeHtmlAttr(url)}">${escapeHtml(text)}</a>`);
+  });
+
+  working = working.replace(/`([^`\n]+)`/g, (_m, code) => {
+    return hold(`<code>${escapeHtml(code)}</code>`);
+  });
+
+  working = working.replace(/\*\*([^*\n]+)\*\*/g, (_m, bold) => {
+    return hold(`<b>${escapeHtml(bold)}</b>`);
+  });
+
+  working = working.replace(/__([^_\n]+)__/g, (_m, bold) => {
+    return hold(`<b>${escapeHtml(bold)}</b>`);
+  });
+
+  working = escapeHtml(working);
+
+  working = working.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
+    return `<a href="${escapeHtmlAttr(url)}">${escapeHtml(url)}</a>`;
+  });
+
+  working = working.replace(/@@TGHTML(\d+)@@/g, (_m, idx) => {
+    return placeholders[Number(idx)] ?? '';
+  });
+
+  return working;
 }
 
-function convertToMarkdownV2(text: string): string {
-  const lines = text.split('\n');
+function convertToTelegramHtml(text: string): string {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
   const output: string[] = [];
   let inCodeBlock = false;
+  let codeLines: string[] = [];
 
   for (const line of lines) {
     const trimmed = line.trim();
     if (trimmed.startsWith('```')) {
-      inCodeBlock = !inCodeBlock;
-      output.push(line);
+      if (!inCodeBlock) {
+        inCodeBlock = true;
+        codeLines = [];
+      } else {
+        output.push(`<pre>${escapeHtml(codeLines.join('\n'))}</pre>`);
+        inCodeBlock = false;
+        codeLines = [];
+      }
       continue;
     }
 
     if (inCodeBlock) {
-      output.push(escapeMarkdownV2Code(line));
+      codeLines.push(line);
       continue;
     }
 
-    const urlRegex = /(?:https?|tg):\/\/[^\s<>()]+/g;
-    let result = '';
-    let cursor = 0;
+    output.push(applyInlineMarkdownToHtml(line));
+  }
 
-    for (const match of line.matchAll(urlRegex)) {
-      const start = match.index ?? 0;
-      const end = start + match[0].length;
-      const url = match[0];
-
-      if (start > cursor) {
-        result += escapeMarkdownV2Text(line.slice(cursor, start));
-      }
-
-      const escapedUrl = escapeMarkdownV2Url(url);
-      const escapedText = escapeMarkdownV2Text(url);
-      result += `[${escapedText}](${escapedUrl})`;
-      cursor = end;
-    }
-
-    if (cursor < line.length) {
-      result += escapeMarkdownV2Text(line.slice(cursor));
-    }
-
-    output.push(result);
+  if (inCodeBlock) {
+    output.push(`<pre>${escapeHtml(codeLines.join('\n'))}</pre>`);
   }
 
   return output.join('\n');
@@ -202,6 +227,16 @@ function isTelegramEntityParseError(error: unknown): boolean {
   return description.includes("can't parse entities");
 }
 
+function buildSendOptions(parseMode?: SendRawTextOptions['parseMode']): {
+  parse_mode?: SendRawTextOptions['parseMode'];
+  disable_web_page_preview: boolean;
+} {
+  if (parseMode) {
+    return { parse_mode: parseMode, disable_web_page_preview: true };
+  }
+  return { disable_web_page_preview: true };
+}
+
 export async function sendRawText(
   telegram: Telegram,
   chatId: number,
@@ -211,19 +246,19 @@ export async function sendRawText(
   options?: SendRawTextOptions
 ): Promise<void> {
   const payloadRaw = text.length > 0 ? text : '[empty output]';
-  const payload = options?.parseMode === 'MarkdownV2'
-    ? convertToMarkdownV2(normalizeTelegramMarkdown(payloadRaw))
-    : payloadRaw;
-  const chunks = splitTelegramText(payload, maxLen);
   const parseMode = options?.parseMode;
+  const normalized = normalizeForTelegram(payloadRaw);
+  const payload = parseMode === 'HTML' ? convertToTelegramHtml(normalized) : normalized;
+  const chunks = splitTelegramText(payload, maxLen);
 
   for (const [index, chunk] of chunks.entries()) {
     let lastError: unknown = null;
+
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
         if (parseMode) {
           try {
-            await telegram.sendMessage(chatId, chunk, { parse_mode: parseMode });
+            await telegram.sendMessage(chatId, chunk, buildSendOptions(parseMode));
             lastError = null;
             break;
           } catch (parseError) {
@@ -238,14 +273,14 @@ export async function sendRawText(
                 parseMode,
                 error: getErrorDescription(parseError)
               },
-              'markdown render failed for chunk; fallback to plain text'
+              'formatted render failed for chunk; fallback to plain text'
             );
-            await telegram.sendMessage(chatId, chunk);
+            await telegram.sendMessage(chatId, chunk, buildSendOptions());
             lastError = null;
             break;
           }
         } else {
-          await telegram.sendMessage(chatId, chunk);
+          await telegram.sendMessage(chatId, chunk, buildSendOptions());
         }
         lastError = null;
         break;

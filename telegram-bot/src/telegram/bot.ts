@@ -336,7 +336,7 @@ export class TelegramFlightBot {
           finalText,
           this.config.maxTelegramMsgLen,
           this.logger,
-          { parseMode: 'MarkdownV2' }
+          { parseMode: 'HTML' }
         );
         return;
       }
