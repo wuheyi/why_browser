@@ -18,6 +18,7 @@ import { registerNavigateCommands } from './commands/navigate.js';
 import { registerTabCommands } from './commands/tabs.js';
 import { registerInfoCommands } from './commands/info.js';
 import { registerFlightCommands } from './commands/flight.js';
+import { registerScreenshotCommand } from './commands/screenshot.js';
 
 const program = new Command();
 
@@ -64,6 +65,12 @@ Commands by Category:
                                   --max-chars <n>    Limit snapshot chars (default: 12000)
                                   --cursor           Include cursor-interactive elements
                                   --full-page        Include offscreen nodes
+
+  Screenshots:
+    screenshot [options]          Capture screenshot of current page
+                                  --full-page        Capture full-page long screenshot
+                                  --scroll           Alias of --full-page (scrolling screenshot)
+                                  --output <path>    Save PNG file to local path
 
   Element Interaction:
     click <ref>                   Click element
@@ -151,6 +158,7 @@ registerScrollCommands(program);
 registerNavigateCommands(program);
 registerTabCommands(program);
 registerInfoCommands(program);
+registerScreenshotCommand(program);
 registerFlightCommands(program);
 
 program.parse();

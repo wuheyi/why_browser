@@ -438,6 +438,11 @@ async function getCount(selector: string): Promise<number> {
   return typeof count === 'number' ? count : 0;
 }
 
+async function isVisible(target: string): Promise<boolean> {
+  const data = await runBrowserAction('isVisible', refOrSelector(target));
+  return data.visible === true;
+}
+
 async function getHtml(selector: string, outer = true): Promise<string> {
   const data = await runBrowserAction('getHtml', { selector, outer });
   return typeof data.html === 'string' ? data.html : '';
@@ -472,8 +477,8 @@ async function snapshot(options: SnapshotOptions = {}): Promise<string> {
   return typeof data.snapshot === 'string' ? data.snapshot : '';
 }
 
-async function takeScreenshotDataUrl(): Promise<string> {
-  const data = await runBrowserAction('screenshot');
+async function takeScreenshotDataUrl(fullPage = false): Promise<string> {
+  const data = await runBrowserAction('screenshot', { fullPage });
   const value = data.dataUrl;
   if (typeof value !== 'string' || !value.startsWith('data:image/')) {
     throw new Error('Screenshot dataUrl missing in response');
@@ -722,48 +727,67 @@ async function dismissFliggyNotifyPopup(): Promise<boolean> {
     '.flight-notify-panel-container #J_Flight_Notify_Close_Btn',
     '.flight-notify-panel-container .notify-button'
   ];
+  const visibleSelectors = [
+    '.flight-notify-panel-container .notify-panel-dialog',
+    '#J_Flight_Notify_Close_Btn',
+    '.flight-notify-panel-container .notify-button'
+  ];
 
-  for (const selector of selectors) {
-    const count = await getCount(selector).catch(() => 0);
-    if (count <= 0) continue;
+  const isPopupVisible = async (): Promise<boolean> => {
+    for (const selector of visibleSelectors) {
+      const visible = await isVisible(selector).catch(() => false);
+      if (visible) return true;
+    }
+    return false;
+  };
+
+  // Fliggy popup may appear asynchronously after list render; poll & close for a short window.
+  for (let round = 0; round < 10; round += 1) {
+    const popupVisible = await isPopupVisible();
+    if (!popupVisible) {
+      await waitMs(round < 3 ? 260 : 120);
+      continue;
+    }
+
+    for (const selector of selectors) {
+      const clickable = await isVisible(selector).catch(() => false);
+      if (!clickable) continue;
+      try {
+        await click(selector);
+        await waitMs(320);
+      } catch {
+        // Ignore and continue with fallback selectors.
+      }
+    }
 
     try {
-      await click(selector);
-      await waitMs(450);
-      return true;
+      const snap = await snapshot({ fullPage: true, maxChars: 32000 });
+      const closeRef =
+        findRefFromSnapshot(
+          snap,
+          (line) =>
+            line.includes('button "我知道了"') ||
+            line.includes('generic "我知道了"') ||
+            line.includes('"我知道了"')
+        ) ||
+        findRefByGenericText(snap, (text) => text.includes('我知道了') || text.trim() === '知道了');
+      if (closeRef) {
+        await click(closeRef);
+        await waitMs(320);
+      }
     } catch {
-      // Ignore and continue with fallback selectors.
+      // Ignore and continue with keyboard fallback.
+    }
+
+    try {
+      await runBrowserAction('press', { key: 'Escape' });
+      await waitMs(180);
+    } catch {
+      // Ignore final fallback failures.
     }
   }
 
-  try {
-    const snap = await snapshot({ fullPage: true, maxChars: 32000 });
-    const closeRef =
-      findRefFromSnapshot(
-        snap,
-        (line) =>
-          line.includes('button "我知道了"') ||
-          line.includes('generic "我知道了"') ||
-          line.includes('"我知道了"')
-      ) ||
-      findRefByGenericText(snap, (text) => text.includes('我知道了') || text.trim() === '知道了');
-    if (closeRef) {
-      await click(closeRef);
-      await waitMs(450);
-      return true;
-    }
-  } catch {
-    // Ignore and continue with keyboard fallback.
-  }
-
-  try {
-    await runBrowserAction('press', { key: 'Escape' });
-    await waitMs(200);
-  } catch {
-    // Ignore final fallback failures.
-  }
-
-  return false;
+  return !(await isPopupVisible());
 }
 
 function filterFlights(
@@ -1482,9 +1506,12 @@ export function registerFlightCommands(program: Command): void {
             };
             try {
               if (platform === 'fliggy') {
-                await dismissFliggyNotifyPopup();
+                const popupClosed = await dismissFliggyNotifyPopup();
+                if (!popupClosed) {
+                  warnings.push('[fliggy] notify popup may still be visible before screenshot.');
+                }
               }
-              const dataUrl = await takeScreenshotDataUrl();
+              const dataUrl = await takeScreenshotDataUrl(true);
               const filename = [
                 safePathToken(from),
                 safePathToken(to),

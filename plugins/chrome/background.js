@@ -516,6 +516,82 @@ async function performTrustedClick(tabId, x, y) {
 }
 
 /**
+ * 使用 Chrome DevTools 协议按指定 tab 截图（避免依赖当前可见页切换）
+ */
+async function captureTabScreenshotWithDebugger(tabId, options = {}) {
+  if (!chrome.debugger) {
+    return { success: false, error: 'Chrome debugger API unavailable' };
+  }
+
+  const fullPage = options.fullPage === true;
+  const target = { tabId };
+  const protocolVersion = '1.3';
+
+  try {
+    await chrome.debugger.attach(target, protocolVersion);
+  } catch (error) {
+    return { success: false, error: `Attach debugger failed: ${error.message}` };
+  }
+
+  try {
+    // 部分页面在未启用 Page 域时会拒绝截图，忽略 enable 失败并继续尝试截图。
+    try {
+      await chrome.debugger.sendCommand(target, 'Page.enable');
+    } catch {
+      // no-op
+    }
+
+    let captureOptions = {
+      format: 'png',
+      fromSurface: true
+    };
+    let contentSize = null;
+    if (fullPage) {
+      const metrics = await chrome.debugger.sendCommand(target, 'Page.getLayoutMetrics');
+      const cssContentSize = metrics?.cssContentSize || metrics?.contentSize || {};
+      const width = Math.max(1, Math.ceil(cssContentSize.width || 0));
+      const height = Math.max(1, Math.ceil(cssContentSize.height || 0));
+      contentSize = { width, height };
+      captureOptions = {
+        ...captureOptions,
+        captureBeyondViewport: true,
+        clip: {
+          x: 0,
+          y: 0,
+          width,
+          height,
+          scale: 1
+        }
+      };
+    }
+
+    const result = await chrome.debugger.sendCommand(target, 'Page.captureScreenshot', captureOptions);
+
+    const base64 = result && typeof result.data === 'string' ? result.data : '';
+    if (!base64) {
+      return { success: false, error: 'Page.captureScreenshot returned empty data' };
+    }
+
+    return {
+      success: true,
+      dataUrl: `data:image/png;base64,${base64}`,
+      format: 'png',
+      method: fullPage ? 'debugger-fullpage' : 'debugger',
+      fullPage,
+      contentSize
+    };
+  } catch (error) {
+    return { success: false, error: `Debugger screenshot failed: ${error.message}` };
+  } finally {
+    try {
+      await chrome.debugger.detach(target);
+    } catch {
+      // Ignore detach errors to avoid masking screenshot result.
+    }
+  }
+}
+
+/**
  * 点击元素（参考 InfiniSynapse 的三种定位策略 + 视觉反馈）
  */
 async function clickElement(params) {
@@ -3140,12 +3216,36 @@ async function dragElement(params) {
 async function takeScreenshot(params) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) return { success: false, error: 'No active tab found' };
+
+  const fullPage = params?.fullPage === true || params?.scroll === true;
   
+  let debuggerError = '';
+  const debuggerResult = await captureTabScreenshotWithDebugger(tab.id, { fullPage });
+  if (debuggerResult.success) {
+    return debuggerResult;
+  }
+  debuggerError = debuggerResult.error || '';
+
   try {
-    const dataUrl = await chrome.tabs.captureVisibleTab(null, { format: 'png' });
-    return { success: true, dataUrl, format: 'png' };
+    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId || null, { format: 'png' });
+    return {
+      success: true,
+      dataUrl,
+      format: 'png',
+      method: 'captureVisibleTab',
+      fullPage: false,
+      warning: fullPage
+        ? (debuggerError
+          ? `Full-page screenshot fallback to viewport: ${debuggerError}`
+          : 'Full-page screenshot fallback to viewport.')
+        : (debuggerError || undefined)
+    };
   } catch (error) {
-    return { success: false, error: error.message };
+    const fallbackError = error instanceof Error ? error.message : String(error);
+    const mergedError = debuggerError
+      ? `Debugger screenshot failed (${debuggerError}); captureVisibleTab failed (${fallbackError})`
+      : fallbackError;
+    return { success: false, error: mergedError };
   }
 }
 
