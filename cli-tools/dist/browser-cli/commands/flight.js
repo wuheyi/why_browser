@@ -15,6 +15,13 @@ const PLATFORM_LABEL = {
 };
 const ALL_PLATFORMS = ['qunar', 'jd', 'ctrip', 'tongcheng', 'fliggy'];
 const METRO_PREFERRED_CODES = new Set(['BJS', 'SHA', 'WUH']);
+const FLIGHT_SNAPSHOT_SELECTORS = {
+    qunar: ['.m-airfly-lst', '.b-airfly'],
+    jd: ['body'],
+    ctrip: ['.flight-list', '.flight-item'],
+    tongcheng: ['.dataListContainer', '.flight-item'],
+    fliggy: ['#J_FlightListBox', '.flight-list-box', '.flight-list-item']
+};
 const cityCodeData = cityCodesJson;
 const rawCityRecords = Array.isArray(cityCodeData.records) ? cityCodeData.records : [];
 const cityRecords = rawCityRecords
@@ -69,6 +76,59 @@ function normalizeAlias(input) {
 }
 function normalizeComparableText(input) {
     return input.replace(/\s+/g, '').toLowerCase();
+}
+function normalizeFlightToken(input) {
+    return input.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+function isValidFlightNo(value) {
+    const token = normalizeFlightToken(value);
+    return /^[A-Z0-9]{3,8}$/.test(token);
+}
+function extractRefFromSnapshotLine(line) {
+    const matched = line.match(/\[ref=@(e\d+)\]/i);
+    return matched ? matched[1].toLowerCase() : null;
+}
+function findFlightRefInSnapshot(snapshotText, flightNo) {
+    const token = normalizeFlightToken(flightNo);
+    if (!token)
+        return null;
+    const lines = snapshotText.split('\n');
+    const anchorIndexes = [];
+    for (let i = 0; i < lines.length; i += 1) {
+        if (normalizeFlightToken(lines[i]).includes(token)) {
+            anchorIndexes.push(i);
+        }
+    }
+    for (const anchor of anchorIndexes) {
+        const directRef = extractRefFromSnapshotLine(lines[anchor]);
+        if (directRef) {
+            return {
+                ref: directRef,
+                line: lines[anchor],
+                line_index: anchor,
+                anchor_line_index: anchor,
+                distance: 0
+            };
+        }
+        for (let radius = 1; radius <= 20; radius += 1) {
+            const indexes = [anchor - radius, anchor + radius];
+            for (const idx of indexes) {
+                if (idx < 0 || idx >= lines.length)
+                    continue;
+                const ref = extractRefFromSnapshotLine(lines[idx]);
+                if (!ref)
+                    continue;
+                return {
+                    ref,
+                    line: lines[idx],
+                    line_index: idx,
+                    anchor_line_index: anchor,
+                    distance: Math.abs(idx - anchor)
+                };
+            }
+        }
+    }
+    return null;
 }
 function hasOrderedTokens(source, left, right) {
     const s = normalizeComparableText(source);
@@ -287,6 +347,12 @@ async function waitMs(ms) {
 }
 async function scrollDown(amount) {
     await runBrowserAction('scroll', { direction: 'down', amount });
+}
+async function scrollIntoView(target) {
+    await runBrowserAction('scrollIntoView', refOrSelector(target));
+}
+async function pressKey(key) {
+    await runBrowserAction('press', { key });
 }
 async function getUrl() {
     const data = await runBrowserAction('getPageInfo', { type: 'url' });
@@ -610,6 +676,180 @@ async function dismissFliggyNotifyPopup() {
         }
     }
     return !(await isPopupVisible());
+}
+function findFliggyRowSelectorByFlight(html, flightNo) {
+    const token = normalizeFlightToken(flightNo);
+    if (!token)
+        return null;
+    const segments = sliceByToken(html, 'class="flight-list-item');
+    for (const segment of segments) {
+        if (!normalizeFlightToken(segment).includes(token))
+            continue;
+        const originNo = (segment.match(/data-origin-no="(\d+)"/) || [])[1];
+        if (originNo) {
+            return `.flight-list-item[data-origin-no="${originNo}"]`;
+        }
+    }
+    return null;
+}
+function findNthRowIndexByFlight(html, flightNo, segmentToken) {
+    const token = normalizeFlightToken(flightNo);
+    if (!token)
+        return null;
+    const segments = sliceByToken(html, segmentToken);
+    for (let idx = 0; idx < segments.length; idx += 1) {
+        if (!normalizeFlightToken(segments[idx]).includes(token))
+            continue;
+        return idx + 1;
+    }
+    return null;
+}
+function uniqueSelectors(selectors) {
+    return [...new Set(selectors.map((item) => item.trim()).filter(Boolean))];
+}
+function findCtripRowSelectorsByFlight(html, flightNo) {
+    const token = normalizeFlightToken(flightNo);
+    if (!token)
+        return [];
+    const selectors = [];
+    const segments = sliceByToken(html, 'class="flight-item domestic"');
+    for (const segment of segments) {
+        if (!normalizeFlightToken(segment).includes(token))
+            continue;
+        const airlineId = (segment.match(/id="(airlineName[^"]+)"/) || [])[1];
+        const flightInfoId = (segment.match(/id="(flightInfo-[^"]+)"/) || [])[1];
+        if (airlineId)
+            selectors.push(`#${airlineId}`);
+        if (flightInfoId)
+            selectors.push(`#${flightInfoId}`);
+        break;
+    }
+    const index = findNthRowIndexByFlight(html, flightNo, 'class="flight-item domestic"');
+    if (index) {
+        selectors.push(`.flight-list .flight-item.domestic:nth-of-type(${index})`);
+        selectors.push(`.flight-item.domestic:nth-of-type(${index})`);
+    }
+    return uniqueSelectors(selectors);
+}
+function findPlatformRowSelectorsByFlight(platform, html, flightNo) {
+    if (!html.trim())
+        return [];
+    if (platform === 'fliggy') {
+        const fliggySelector = findFliggyRowSelectorByFlight(html, flightNo);
+        return fliggySelector ? [fliggySelector] : [];
+    }
+    if (platform === 'ctrip') {
+        return findCtripRowSelectorsByFlight(html, flightNo);
+    }
+    if (platform === 'tongcheng') {
+        const index = findNthRowIndexByFlight(html, flightNo, 'class="flight-item"');
+        if (!index)
+            return [];
+        return [
+            `.dataListContainer .flight-item:nth-of-type(${index})`,
+            `.flight-item:nth-of-type(${index})`
+        ];
+    }
+    if (platform === 'qunar') {
+        const index = findNthRowIndexByFlight(html, flightNo, '<div class="b-airfly"');
+        if (!index)
+            return [];
+        return [
+            `.m-airfly-lst .b-airfly:nth-of-type(${index})`,
+            `.b-airfly:nth-of-type(${index})`
+        ];
+    }
+    return [];
+}
+async function locateFlightFromSnapshot(platform, flightNo, maxScrolls, scrollStep) {
+    const selectors = FLIGHT_SNAPSHOT_SELECTORS[platform] || [];
+    let attempts = 0;
+    const scanSnapshot = async (strategy, selector, options = {}) => {
+        attempts += 1;
+        try {
+            const snap = await snapshot({
+                fullPage: options.fullPage ?? true,
+                interactive: options.interactive ?? true,
+                compact: options.compact ?? true,
+                depth: options.depth ?? 8,
+                maxRefs: options.maxRefs ?? 500,
+                maxChars: options.maxChars ?? 180000,
+                selector: selector || options.selector || ''
+            });
+            const matched = findFlightRefInSnapshot(snap, flightNo);
+            if (!matched)
+                return null;
+            return {
+                ref: matched.ref,
+                strategy,
+                attempts,
+                snapshot_selector: selector || undefined,
+                anchor_line: snap.split('\n')[matched.anchor_line_index] || undefined,
+                matched_line: matched.line
+            };
+        }
+        catch {
+            return null;
+        }
+    };
+    for (const selector of selectors) {
+        const found = await scanSnapshot(`selector-snapshot(${selector})`, selector, {
+            fullPage: true,
+            interactive: true,
+            compact: true,
+            maxRefs: 500,
+            maxChars: 180000
+        });
+        if (found)
+            return found;
+    }
+    const fullPageHit = await scanSnapshot('full-page snapshot', undefined, {
+        fullPage: true,
+        interactive: true,
+        compact: true,
+        maxRefs: 500,
+        maxChars: 220000
+    });
+    if (fullPageHit)
+        return fullPageHit;
+    const broadHit = await scanSnapshot('broad snapshot (non-interactive)', undefined, {
+        fullPage: true,
+        interactive: false,
+        compact: false,
+        maxRefs: 600,
+        maxChars: 220000
+    });
+    if (broadHit)
+        return broadHit;
+    try {
+        await pressKey('Home');
+        await waitMs(300);
+    }
+    catch {
+        // Ignore and continue with viewport scanning.
+    }
+    for (let round = 0; round < maxScrolls; round += 1) {
+        if (platform === 'fliggy' && round % 3 === 0) {
+            await dismissFliggyNotifyPopup().catch(() => false);
+        }
+        const found = await scanSnapshot(`viewport-scan#${round + 1}`, undefined, {
+            fullPage: false,
+            interactive: true,
+            compact: true,
+            maxRefs: 220,
+            maxChars: 70000
+        });
+        if (found)
+            return found;
+        if (round < maxScrolls - 1) {
+            await scrollDown(scrollStep).catch(() => undefined);
+            await waitMs(280).catch(() => undefined);
+        }
+    }
+    return {
+        strategy: 'not-found',
+        attempts
+    };
 }
 function filterFlights(rows, start, end, directOnly, top) {
     const filtered = rows.filter((row) => {
@@ -1069,10 +1309,28 @@ function formatCityRecord(record) {
         aliases: record.aliases
     };
 }
+async function prepareResultPageForShot(platform, context) {
+    const built = buildPlatformUrl(platform, context);
+    const warnings = [...built.warnings];
+    if (platform === 'jd') {
+        const outcome = await fetchJd(context);
+        if (!outcome.ok) {
+            warnings.push(`[jd] route setup warning: ${outcome.error || 'failed to prepare JD result page'}`);
+        }
+        return warnings;
+    }
+    await navigate(built.url);
+    const waitTime = platform === 'fliggy' ? 7000 :
+        platform === 'ctrip' ? 6500 :
+            platform === 'tongcheng' ? 6500 :
+                6500;
+    await waitMs(waitTime);
+    return warnings;
+}
 export function registerFlightCommands(program) {
     const flight = program
         .command('flight')
-        .description('Flight helpers: city code lookup, URL generation, and multi-platform query');
+        .description('Flight helpers: city code lookup, URL generation, targeted screenshots, and multi-platform query');
     flight
         .command('code')
         .description('Lookup city code by city name/alias or reverse lookup by IATA')
@@ -1162,6 +1420,178 @@ export function registerFlightCommands(program) {
                 to_city_zh: context.toCityZh || null,
                 url: built.url,
                 warnings: built.warnings
+            });
+        }
+        catch (error) {
+            outputError(error instanceof Error ? error.message : String(error));
+        }
+    });
+    flight
+        .command('shot')
+        .description('Locate one flight row via snapshot, scroll to it, then capture screenshot')
+        .requiredOption('--platform <platform>', 'qunar | jd | ctrip | tongcheng | fliggy')
+        .requiredOption('--flight-no <code>', 'Flight number, e.g. 3U6354')
+        .option('--from <iata>', 'Departure IATA code (optional with --to --date to auto-open result page)')
+        .option('--to <iata>', 'Arrival IATA code (optional with --from --date to auto-open result page)')
+        .option('--date <YYYY-MM-DD>', 'Departure date (optional with --from --to to auto-open result page)')
+        .option('--output <path>', 'Output PNG path')
+        .option('--full-page', 'Capture full-page screenshot')
+        .option('--wait-ms <ms>', 'Wait time after scrolling before screenshot', '900')
+        .option('--max-scrolls <n>', 'Viewport scan rounds when full snapshots cannot locate target', '20')
+        .option('--scroll-step <px>', 'Scroll pixels per viewport scan round', '900')
+        .action(async (options) => {
+        try {
+            const platformInput = options.platform.trim().toLowerCase();
+            if (!isPlatformKey(platformInput)) {
+                outputError(`Invalid platform: ${options.platform}`);
+                return;
+            }
+            if (!isValidFlightNo(options.flightNo)) {
+                outputError(`Invalid --flight-no value: ${options.flightNo}`);
+                return;
+            }
+            const flightNo = normalizeFlightToken(options.flightNo);
+            const waitAfterMs = Number.parseInt(options.waitMs, 10);
+            const maxScrolls = Number.parseInt(options.maxScrolls, 10);
+            const scrollStep = Number.parseInt(options.scrollStep, 10);
+            if (!Number.isFinite(waitAfterMs) || waitAfterMs < 0) {
+                outputError('Invalid --wait-ms value. It must be >= 0.');
+                return;
+            }
+            if (!Number.isFinite(maxScrolls) || maxScrolls <= 0) {
+                outputError('Invalid --max-scrolls value. It must be a positive integer.');
+                return;
+            }
+            if (!Number.isFinite(scrollStep) || scrollStep <= 0) {
+                outputError('Invalid --scroll-step value. It must be a positive integer.');
+                return;
+            }
+            const hasFrom = typeof options.from === 'string' && options.from.trim().length > 0;
+            const hasTo = typeof options.to === 'string' && options.to.trim().length > 0;
+            const hasDate = typeof options.date === 'string' && options.date.trim().length > 0;
+            const routeFlagCount = Number(hasFrom) + Number(hasTo) + Number(hasDate);
+            if (routeFlagCount > 0 && routeFlagCount < 3) {
+                outputError('When auto-opening result page, provide all of: --from --to --date.');
+                return;
+            }
+            let from = null;
+            let to = null;
+            let date = null;
+            const warnings = [];
+            if (routeFlagCount === 3) {
+                from = options.from.trim().toUpperCase();
+                to = options.to.trim().toUpperCase();
+                date = options.date.trim();
+                if (!isValidIata(from)) {
+                    outputError(`Invalid --from IATA: ${options.from}`);
+                    return;
+                }
+                if (!isValidIata(to)) {
+                    outputError(`Invalid --to IATA: ${options.to}`);
+                    return;
+                }
+                if (!isValidDate(date)) {
+                    outputError(`Invalid --date value: ${options.date}`);
+                    return;
+                }
+                const context = buildRouteContext(from, to, date);
+                if (!context.fromCityZh) {
+                    warnings.push(`No Chinese city alias found for ${from}; platform URL fallback may be less accurate.`);
+                }
+                if (!context.toCityZh) {
+                    warnings.push(`No Chinese city alias found for ${to}; platform URL fallback may be less accurate.`);
+                }
+                warnings.push(...(await prepareResultPageForShot(platformInput, context)));
+            }
+            if (platformInput === 'fliggy') {
+                const popupClosed = await dismissFliggyNotifyPopup();
+                if (!popupClosed) {
+                    warnings.push('[fliggy] notify popup may still be visible before locating target.');
+                }
+            }
+            const located = await locateFlightFromSnapshot(platformInput, flightNo, maxScrolls, scrollStep);
+            let targetRef = located.ref;
+            let targetSelector = located.selector;
+            let locateStrategy = located.strategy;
+            if (targetRef) {
+                const scrolled = await scrollIntoView(targetRef)
+                    .then(() => true)
+                    .catch(() => false);
+                if (!scrolled) {
+                    warnings.push(`[${platformInput}] snapshot ref ${targetRef} became stale, fallback to HTML row selector.`);
+                    targetRef = undefined;
+                }
+            }
+            if (!targetRef && !targetSelector) {
+                const bodyHtml = await getHtml('body', true).catch(() => '');
+                const rowSelectors = findPlatformRowSelectorsByFlight(platformInput, bodyHtml, flightNo);
+                for (const selector of rowSelectors) {
+                    const scrolled = await scrollIntoView(selector)
+                        .then(() => true)
+                        .catch(() => false);
+                    if (!scrolled)
+                        continue;
+                    targetSelector = selector;
+                    locateStrategy = `${locateStrategy} + html-row-selector`;
+                    break;
+                }
+            }
+            if (!targetRef && !targetSelector) {
+                const bodyText = await getText('body').catch(() => '');
+                const appearsOnPage = normalizeFlightToken(bodyText).includes(flightNo);
+                outputError(appearsOnPage
+                    ? `Flight ${flightNo} appears on page text but no snapshot ref was found. Try larger --max-scrolls.`
+                    : `Flight ${flightNo} not found on current page snapshot.`);
+                return;
+            }
+            await waitMs(waitAfterMs);
+            if (platformInput === 'fliggy') {
+                const popupClosed = await dismissFliggyNotifyPopup();
+                if (!popupClosed) {
+                    warnings.push('[fliggy] notify popup may still be visible before screenshot.');
+                }
+            }
+            await waitMs(220);
+            const imageDataUrl = await takeScreenshotDataUrl(options.fullPage === true);
+            const outputPath = path.resolve(typeof options.output === 'string' && options.output.trim().length > 0
+                ? options.output.trim()
+                : path.join('artifacts', 'reports', 'evidence', `${platformInput}-${safePathToken(flightNo)}-${Date.now()}.png`));
+            await mkdir(path.dirname(outputPath), { recursive: true });
+            await writeFile(outputPath, decodeScreenshotDataUrl(imageDataUrl));
+            const meta = await getPageMeta();
+            const visibleAfterScroll = targetRef
+                ? await isVisible(targetRef).catch(() => false)
+                : targetSelector
+                    ? await isVisible(targetSelector).catch(() => false)
+                    : false;
+            outputSuccess({
+                query: {
+                    platform: platformInput,
+                    platform_name: PLATFORM_LABEL[platformInput],
+                    flight_no: flightNo,
+                    from_iata: from,
+                    to_iata: to,
+                    date,
+                    full_page: options.fullPage === true
+                },
+                locate: {
+                    strategy: locateStrategy,
+                    attempts: located.attempts,
+                    ref: targetRef || null,
+                    selector: targetSelector || null,
+                    snapshot_selector: located.snapshot_selector || null,
+                    anchor_line: located.anchor_line || null,
+                    matched_line: located.matched_line || null,
+                    visible_after_scroll: visibleAfterScroll
+                },
+                screenshot: {
+                    path: outputPath
+                },
+                page: {
+                    url: meta.url,
+                    title: meta.title
+                },
+                warnings
             });
         }
         catch (error) {

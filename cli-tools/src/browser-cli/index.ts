@@ -110,6 +110,7 @@ Commands by Category:
     flight code --city <name>     Lookup city IATA code by city alias
     flight code --iata <code>     Reverse lookup city by IATA
     flight url --platform <p> ... Build result URL for one platform
+    flight shot --platform ...     Locate one flight row then screenshot it
     flight query --platform all ... Query/aggregate flights in JSON
 
 Element Reference (<ref>):
@@ -129,6 +130,7 @@ Examples:
   browser-cli get-text e10                    # Get text of element
   browser-cli flight code --city 杭州          # City alias -> IATA
   browser-cli flight url --platform ctrip --from HGH --to INC --date 2026-02-21
+  browser-cli flight shot --platform fliggy --flight-no 3U6354 --from INC --to HGH --date 2026-02-20
 
 Output:
   All commands output JSON for easy parsing:

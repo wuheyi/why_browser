@@ -179,6 +179,7 @@ Execute predefined scripts for common tasks (limited by CSP, no arbitrary code e
 | `flight code --city <name>` | Lookup city IATA by Chinese/English alias |
 | `flight code --iata <code>` | Reverse lookup city by IATA |
 | `flight url --platform <p> --from <IATA> --to <IATA> --date <YYYY-MM-DD>` | Build result URL for one platform |
+| `flight shot --platform <p> --flight-no <NO> [--from ... --to ... --date ...]` | Locate a target flight row (snapshot-first) and screenshot it |
 | `flight query --platform <p\\|all> --from <IATA> --to <IATA> --date <YYYY-MM-DD> ...` | Query one/all platforms and return structured JSON |
 
 #### Flight Query Options
@@ -193,6 +194,22 @@ Execute predefined scripts for common tasks (limited by CSP, no arbitrary code e
 - `--output`: currently fixed to `json`
 - `--evidence-dir`: optional directory path to save per-platform screenshots (trust evidence)
 - `--continue-on-error`: continue when one platform fails and report warning/status
+
+#### Flight Shot Options
+
+- `--platform`: `qunar|jd|ctrip|tongcheng|fliggy`
+- `--flight-no`: target flight number, e.g. `3U6354`
+- `--from` / `--to` / `--date`: optional route/date to auto-open result page before locating
+- `--output`: optional PNG output path
+- `--full-page`: capture full-page screenshot (default viewport screenshot)
+- `--wait-ms`: wait after scroll and before screenshot
+- `--max-scrolls`: fallback viewport scan rounds when full snapshot cannot locate ref
+- `--scroll-step`: fallback scroll pixels per round
+
+Behavior notes:
+- Locator is **snapshot-first**: it scans selector-scoped/full snapshots to find a nearby `ref` for the target flight number, then `scrollIntoView` and screenshots.
+- If snapshot cannot return a usable ref, it falls back to HTML row selectors (`ctrip/qunar/tongcheng/fliggy`) and retries scroll+shot.
+- For **Fliggy**, the notify popup (`我知道了`) is auto-dismissed before locating and again before screenshot.
 
 #### Flight Query Output Contract
 
