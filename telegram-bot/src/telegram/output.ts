@@ -2,8 +2,7 @@ import type { Logger } from 'pino';
 import type { Telegram } from 'telegraf';
 
 export interface SendRawTextOptions {
-  parseMode?: 'Markdown';
-  collectMessageIds?: number[];
+  parseMode?: 'Markdown' | 'MarkdownV2' | 'HTML';
 }
 
 export function splitTelegramText(text: string, maxLen: number): string[] {
@@ -34,6 +33,155 @@ export function splitTelegramText(text: string, maxLen: number): string[] {
   return chunks;
 }
 
+function looksLikeTableRow(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes('|')) return false;
+  return /[^\s|]/.test(trimmed);
+}
+
+function isTableSeparatorLine(line: string): boolean {
+  return /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(line.trim());
+}
+
+function parseTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return trimmed.split('|').map((item) => item.trim());
+}
+
+function renderTableAsCodeBlock(rows: string[][]): string[] {
+  const widthByColumn: number[] = [];
+  for (const row of rows) {
+    row.forEach((cell, index) => {
+      widthByColumn[index] = Math.max(widthByColumn[index] ?? 0, cell.length);
+    });
+  }
+
+  const alignedLines = rows.map((row) => {
+    return row
+      .map((cell, index) => cell.padEnd(widthByColumn[index] ?? cell.length, ' '))
+      .join(' | ');
+  });
+
+  return ['```text', ...alignedLines, '```'];
+}
+
+function normalizeTelegramMarkdown(text: string): string {
+  const normalized = text.replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
+  const output: string[] = [];
+
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+
+    const commandMatch = line.match(/^\s*-\s*(?:指令|command)\s*[:：]\s*(.*)$/i);
+    if (commandMatch) {
+      const commandParts: string[] = [];
+      const first = commandMatch[1].trim();
+      if (first) commandParts.push(first);
+
+      let cursor = index + 1;
+      while (cursor < lines.length && /^\s*--/.test(lines[cursor])) {
+        commandParts.push(lines[cursor].trim());
+        cursor += 1;
+      }
+
+      if (commandParts.length > 0) {
+        output.push('- 指令:');
+        output.push('```bash');
+        output.push(commandParts.join(' '));
+        output.push('```');
+        index = cursor;
+        continue;
+      }
+    }
+
+    if (
+      index + 1 < lines.length &&
+      looksLikeTableRow(line) &&
+      isTableSeparatorLine(lines[index + 1])
+    ) {
+      const tableRows: string[][] = [parseTableRow(line)];
+      let cursor = index + 2;
+
+      while (cursor < lines.length && looksLikeTableRow(lines[cursor])) {
+        tableRows.push(parseTableRow(lines[cursor]));
+        cursor += 1;
+      }
+
+      output.push(...renderTableAsCodeBlock(tableRows));
+      index = cursor;
+      continue;
+    }
+
+    const updatedLine = line.replace(/<((?:https?|tg):\/\/[^>\s]+)>/g, '$1');
+
+    output.push(updatedLine);
+    index += 1;
+  }
+
+  return output.join('\n');
+}
+
+function escapeMarkdownV2Text(text: string): string {
+  return text.replace(/([_*\[\]()~`>#+\-=|{}.!\\])/g, '\\$1');
+}
+
+function escapeMarkdownV2Code(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/`/g, '\\`');
+}
+
+function escapeMarkdownV2Url(url: string): string {
+  return url.replace(/\\/g, '\\\\').replace(/\)/g, '\\)');
+}
+
+function convertToMarkdownV2(text: string): string {
+  const lines = text.split('\n');
+  const output: string[] = [];
+  let inCodeBlock = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) {
+      inCodeBlock = !inCodeBlock;
+      output.push(line);
+      continue;
+    }
+
+    if (inCodeBlock) {
+      output.push(escapeMarkdownV2Code(line));
+      continue;
+    }
+
+    const urlRegex = /(?:https?|tg):\/\/[^\s<>()]+/g;
+    let result = '';
+    let cursor = 0;
+
+    for (const match of line.matchAll(urlRegex)) {
+      const start = match.index ?? 0;
+      const end = start + match[0].length;
+      const url = match[0];
+
+      if (start > cursor) {
+        result += escapeMarkdownV2Text(line.slice(cursor, start));
+      }
+
+      const escapedUrl = escapeMarkdownV2Url(url);
+      const escapedText = escapeMarkdownV2Text(url);
+      result += `[${escapedText}](${escapedUrl})`;
+      cursor = end;
+    }
+
+    if (cursor < line.length) {
+      result += escapeMarkdownV2Text(line.slice(cursor));
+    }
+
+    output.push(result);
+  }
+
+  return output.join('\n');
+}
+
 function getErrorDescription(error: unknown): string {
   if (typeof error === 'string') return error;
   if (error instanceof Error) return error.message;
@@ -62,7 +210,10 @@ export async function sendRawText(
   logger: Logger,
   options?: SendRawTextOptions
 ): Promise<void> {
-  const payload = text.length > 0 ? text : '[empty output]';
+  const payloadRaw = text.length > 0 ? text : '[empty output]';
+  const payload = options?.parseMode === 'MarkdownV2'
+    ? convertToMarkdownV2(normalizeTelegramMarkdown(payloadRaw))
+    : payloadRaw;
   const chunks = splitTelegramText(payload, maxLen);
   const parseMode = options?.parseMode;
 
@@ -72,12 +223,7 @@ export async function sendRawText(
       try {
         if (parseMode) {
           try {
-            if (options?.collectMessageIds) {
-              const sent = await telegram.sendMessage(chatId, chunk, { parse_mode: parseMode });
-              options.collectMessageIds.push(sent.message_id);
-            } else {
-              await telegram.sendMessage(chatId, chunk, { parse_mode: parseMode });
-            }
+            await telegram.sendMessage(chatId, chunk, { parse_mode: parseMode });
             lastError = null;
             break;
           } catch (parseError) {
@@ -94,22 +240,12 @@ export async function sendRawText(
               },
               'markdown render failed for chunk; fallback to plain text'
             );
-            if (options?.collectMessageIds) {
-              const sent = await telegram.sendMessage(chatId, chunk);
-              options.collectMessageIds.push(sent.message_id);
-            } else {
-              await telegram.sendMessage(chatId, chunk);
-            }
+            await telegram.sendMessage(chatId, chunk);
             lastError = null;
             break;
           }
         } else {
-          if (options?.collectMessageIds) {
-            const sent = await telegram.sendMessage(chatId, chunk);
-            options.collectMessageIds.push(sent.message_id);
-          } else {
-            await telegram.sendMessage(chatId, chunk);
-          }
+          await telegram.sendMessage(chatId, chunk);
         }
         lastError = null;
         break;
@@ -142,79 +278,5 @@ export async function sendRawText(
       );
       throw lastError instanceof Error ? lastError : new Error(String(lastError));
     }
-  }
-}
-
-export class TelegramDeltaStreamer {
-  private pending = '';
-  private timer: NodeJS.Timeout | null = null;
-  private closed = false;
-  private chain: Promise<void> = Promise.resolve();
-  private readonly flushIntervalMs: number;
-  private readonly sentMessageIds: number[] = [];
-
-  constructor(
-    private readonly telegram: Telegram,
-    private readonly chatId: number,
-    private readonly maxLen: number,
-    private readonly logger: Logger,
-    flushIntervalMs = 900
-  ) {
-    this.flushIntervalMs = flushIntervalMs;
-  }
-
-  append(text: string): void {
-    if (this.closed || !text) return;
-    this.pending += text;
-    this.scheduleFlush();
-  }
-
-  appendLine(line: string): void {
-    if (!line) return;
-    this.append(`${line}\n`);
-  }
-
-  private scheduleFlush(): void {
-    if (this.timer) return;
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.flush();
-    }, this.flushIntervalMs);
-  }
-
-  async flush(): Promise<void> {
-    if (this.closed && this.pending.length === 0) return;
-    const payload = this.pending;
-    if (!payload) return;
-    this.pending = '';
-
-    this.chain = this.chain
-      .then(async () => {
-        await sendRawText(this.telegram, this.chatId, payload, this.maxLen, this.logger, {
-          collectMessageIds: this.sentMessageIds
-        });
-      })
-      .catch((error) => {
-        this.logger.warn(
-          { error: error instanceof Error ? error.message : String(error) },
-          'stream flush failed'
-        );
-      });
-
-    await this.chain;
-  }
-
-  async close(): Promise<void> {
-    this.closed = true;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
-    await this.flush();
-    await this.chain;
-  }
-
-  getSentMessageIds(): number[] {
-    return [...this.sentMessageIds];
   }
 }

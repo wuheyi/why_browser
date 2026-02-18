@@ -69,7 +69,8 @@ Notes:
 - PID file is `~/.telegram-flight-bot/telegram-bot.pid`
 - `stop` first sends `SIGTERM`, then `SIGKILL` if still alive after 10s
 - `status` reports `running (pid ...)` or `stopped`
-- Bot replies now try Telegram Markdown rendering first, then automatically fall back to plain text if Telegram rejects a chunk.
+- Bot replies now use Telegram `MarkdownV2` rendering first, then automatically fall back to plain text if Telegram rejects a chunk.
+- Markdown tables are auto-converted to fenced code blocks for better Telegram readability.
 
 ## Notes
 

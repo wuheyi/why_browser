@@ -10,6 +10,10 @@ const BASE_INSTRUCTIONS = [
   'Always prefer existing local capabilities: browser-cli skill and browser-cli flight query.',
   'For flight tasks, do not capture screenshots unless explicitly requested by the user.',
   'When querying routes, keep output structured and factual.',
+  'Format replies for Telegram Bot API Markdown compatibility.',
+  'Do not use Markdown tables; render tabular data as numbered lists or fenced code blocks.',
+  'Put CLI commands in fenced code blocks.',
+  'Prefer Markdown links like [text](https://...) over angle-bracket links.',
   'If browser-cli daemon or extension is unavailable, report it clearly and stop instead of guessing.'
 ].join('\n');
 
