@@ -4,3 +4,4 @@ dist
 .npm-cache
 logs/*.out
 artifacts/*.pid
+.codex-home-bot
