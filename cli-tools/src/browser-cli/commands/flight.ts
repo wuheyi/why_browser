@@ -919,10 +919,91 @@ function findRefByGenericText(snapshotText: string, matcher: (text: string, line
   });
 }
 
+interface SnapshotGenericEntry {
+  ref: string;
+  text: string;
+  line: string;
+}
+
+function parseSnapshotGenericEntries(snapshotText: string): SnapshotGenericEntry[] {
+  const entries: SnapshotGenericEntry[] = [];
+  const lines = snapshotText.split('\n');
+  for (const line of lines) {
+    const matched = line.match(/- generic "([^"]+)" \[ref=@(e\d+)\]/);
+    if (!matched) continue;
+    entries.push({
+      ref: matched[2],
+      text: matched[1].trim(),
+      line
+    });
+  }
+  return entries;
+}
+
+function isLikelyCityName(text: string): boolean {
+  const value = text.trim();
+  if (!value) return false;
+  if (value.length > 6) return false;
+  if (!/[\u4e00-\u9fff]/.test(value)) return false;
+  if (/[0-9月周]/.test(value)) return false;
+  if (
+    /(单程|往返|返程|经济舱|公务|头等|儿童|成人|婴儿|飞机票查询|清除|国内|国际|历史|热门|定位中|在线值机|低价|行程|我的订单)/.test(
+      value
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function pickJdHomeCityFieldRefs(snapshotText: string): { departureRef: string | null; arrivalRef: string | null } {
+  const entries = parseSnapshotGenericEntries(snapshotText);
+  const cityEntries: SnapshotGenericEntry[] = [];
+  for (const entry of entries) {
+    if (entry.line.includes('[nth=')) continue;
+    if (!isLikelyCityName(entry.text)) continue;
+    cityEntries.push(entry);
+    if (cityEntries.length >= 2) break;
+  }
+
+  return {
+    departureRef: cityEntries[0]?.ref || null,
+    arrivalRef: cityEntries[1]?.ref || null
+  };
+}
+
+function pickSnapshotTextboxRef(snapshotText: string): string | null {
+  const textboxLine = snapshotText
+    .split('\n')
+    .find((line) => line.includes('textbox "城市/机场/中英文或拼音"'));
+  if (textboxLine) {
+    const matched = textboxLine.match(/\[ref=@(e\d+)\]/);
+    if (matched) return matched[1];
+  }
+
+  return findRefFromSnapshot(snapshotText, (line) => line.includes('textbox'));
+}
+
 function pickCityResultRef(snapshotText: string, cityName: string): string | null {
-  return findRefByGenericText(snapshotText, (text, line) => {
-    return line.includes(`城市 ${cityName}`) || text.includes(cityName);
-  });
+  const target = normalizeComparableText(cityName);
+  const entries = parseSnapshotGenericEntries(snapshotText);
+  const exact = entries.find(
+    (entry) => !entry.line.includes('[nth=') && normalizeComparableText(entry.text) === target
+  );
+  if (exact) return exact.ref;
+
+  const exactWithNth = entries.find((entry) => normalizeComparableText(entry.text) === target);
+  if (exactWithNth) return exactWithNth.ref;
+
+  const includes = entries.find(
+    (entry) => !entry.line.includes('[nth=') && normalizeComparableText(entry.text).includes(target)
+  );
+  if (includes) return includes.ref;
+
+  const includesWithNth = entries.find((entry) => normalizeComparableText(entry.text).includes(target));
+  if (includesWithNth) return includesWithNth.ref;
+
+  return null;
 }
 
 function pickJdDateRef(date: string, snapshotText: string): string | null {
@@ -943,6 +1024,60 @@ function pickJdDateRef(date: string, snapshotText: string): string | null {
   }
 
   return null;
+}
+
+async function snapshotJdCityPanel(maxAttempts = 8): Promise<string> {
+  let lastSnapshot = '';
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const snap = await snapshot({ fullPage: true, maxChars: 120000, maxRefs: 500 });
+    lastSnapshot = snap;
+    if (pickSnapshotTextboxRef(snap) || snap.includes('城市/机场/中英文或拼音')) {
+      return snap;
+    }
+    await waitMs(500);
+  }
+  return lastSnapshot;
+}
+
+async function selectJdCity(cityName: string): Promise<void> {
+  let panelSnapshot = await snapshotJdCityPanel();
+  const inputRef = pickSnapshotTextboxRef(panelSnapshot);
+  if (!inputRef) {
+    throw new Error(`JD city search input not found for ${cityName}`);
+  }
+
+  await click(inputRef);
+  await waitMs(180);
+  await fill(inputRef, cityName);
+  await waitMs(900);
+
+  panelSnapshot = await snapshotJdCityPanel(6);
+  let cityRef = pickCityResultRef(panelSnapshot, cityName);
+
+  if (!cityRef) {
+    await pressKey('Enter');
+    await waitMs(900);
+    panelSnapshot = await snapshotJdCityPanel(4);
+    cityRef = pickCityResultRef(panelSnapshot, cityName);
+  }
+
+  if (cityRef) {
+    await click(cityRef);
+    await waitMs(2200);
+  } else {
+    await pressKey('Enter');
+    await waitMs(2200);
+  }
+
+  const currentUrl = await getUrl().catch(() => '');
+  if (currentUrl.includes('/city')) {
+    panelSnapshot = await snapshotJdCityPanel(4);
+    const retryRef = pickCityResultRef(panelSnapshot, cityName);
+    if (retryRef) {
+      await click(retryRef);
+      await waitMs(2200);
+    }
+  }
 }
 
 async function dismissFliggyNotifyPopup(): Promise<boolean> {
@@ -1568,41 +1703,32 @@ async function fetchJd(context: RouteContext): Promise<FetchOutcome> {
       await navigateFresh('https://jipiao.m.jd.com/');
       await waitMs(6000);
 
-      let snap = await snapshot({ fullPage: true, maxChars: 30000 });
+      let snap = await snapshot({ fullPage: true, maxChars: 30000, maxRefs: 250 });
+      const homeRefs = pickJdHomeCityFieldRefs(snap);
+
+      const depTriggerRef = homeRefs.departureRef || 'e2';
       try {
-        await click('e2');
+        await click(depTriggerRef);
       } catch {
-        const depRef = findRefByGenericText(snap, (text) => text.trim() === depInput);
-        if (!depRef) throw new Error('JD departure field not found');
-        await click(depRef);
+        const fallbackDepRef = findRefByGenericText(snap, (text) => normalizeComparableText(text) === normalizeComparableText(depInput));
+        if (!fallbackDepRef) throw new Error('JD departure field not found');
+        await click(fallbackDepRef);
       }
-      await waitMs(1800);
-
-      await fill("input[placeholder='城市/机场/中英文或拼音']", depInput);
       await waitMs(1400);
-      snap = await snapshot({ fullPage: true, maxChars: 32000 });
-      const depSelect = pickCityResultRef(snap, depInput);
-      if (!depSelect) throw new Error(`JD departure city row not found: ${depInput}`);
-      await click(depSelect);
-      await waitMs(2200);
+      await selectJdCity(depInput);
 
-      snap = await snapshot({ fullPage: true, maxChars: 30000 });
+      snap = await snapshot({ fullPage: true, maxChars: 30000, maxRefs: 250 });
+      const arrivalRefs = pickJdHomeCityFieldRefs(snap);
+      const arrTriggerRef = arrivalRefs.arrivalRef || 'e4';
       try {
-        await click('e4');
+        await click(arrTriggerRef);
       } catch {
-        const arrRef = findRefByGenericText(snap, (text) => text.trim() === arrInput);
-        if (!arrRef) throw new Error('JD arrival field not found');
-        await click(arrRef);
+        const fallbackArrRef = findRefByGenericText(snap, (text) => normalizeComparableText(text) === normalizeComparableText(arrInput));
+        if (!fallbackArrRef) throw new Error('JD arrival field not found');
+        await click(fallbackArrRef);
       }
-      await waitMs(1800);
-
-      await fill("input[placeholder='城市/机场/中英文或拼音']", arrInput);
       await waitMs(1400);
-      snap = await snapshot({ fullPage: true, maxChars: 32000 });
-      const arrSelect = pickCityResultRef(snap, arrInput);
-      if (!arrSelect) throw new Error(`JD arrival city row not found: ${arrInput}`);
-      await click(arrSelect);
-      await waitMs(2200);
+      await selectJdCity(arrInput);
 
       snap = await snapshot({ fullPage: true, maxChars: 30000 });
       const searchRef =
