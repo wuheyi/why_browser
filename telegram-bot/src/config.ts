@@ -12,7 +12,7 @@ const envSchema = z.object({
   QUEUE_LIMIT: z.coerce.number().int().positive().default(50),
   MAX_TELEGRAM_MSG_LEN: z.coerce.number().int().min(200).max(4096).default(4096),
   APP_SERVER_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(180000),
-  TURN_TIMEOUT_MS: z.coerce.number().int().positive().default(480000),
+  TURN_TIMEOUT_MS: z.coerce.number().int().positive().default(1800000),
   BROWSER_CLI_HEALTHCHECK_CMD: z.string().default('browser-cli server status'),
   BROWSER_HEALTHCHECK_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
   APP_SERVER_CLIENT_NAME: z.string().default('tg-flight-bot'),

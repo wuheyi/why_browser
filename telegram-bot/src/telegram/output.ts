@@ -77,3 +77,70 @@ export async function sendRawText(
     }
   }
 }
+
+export class TelegramDeltaStreamer {
+  private pending = '';
+  private timer: NodeJS.Timeout | null = null;
+  private closed = false;
+  private chain: Promise<void> = Promise.resolve();
+  private readonly flushIntervalMs: number;
+
+  constructor(
+    private readonly telegram: Telegram,
+    private readonly chatId: number,
+    private readonly maxLen: number,
+    private readonly logger: Logger,
+    flushIntervalMs = 900
+  ) {
+    this.flushIntervalMs = flushIntervalMs;
+  }
+
+  append(text: string): void {
+    if (this.closed || !text) return;
+    this.pending += text;
+    this.scheduleFlush();
+  }
+
+  appendLine(line: string): void {
+    if (!line) return;
+    this.append(`${line}\n`);
+  }
+
+  private scheduleFlush(): void {
+    if (this.timer) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.flush();
+    }, this.flushIntervalMs);
+  }
+
+  async flush(): Promise<void> {
+    if (this.closed && this.pending.length === 0) return;
+    const payload = this.pending;
+    if (!payload) return;
+    this.pending = '';
+
+    this.chain = this.chain
+      .then(async () => {
+        await sendRawText(this.telegram, this.chatId, payload, this.maxLen, this.logger);
+      })
+      .catch((error) => {
+        this.logger.warn(
+          { error: error instanceof Error ? error.message : String(error) },
+          'stream flush failed'
+        );
+      });
+
+    await this.chain;
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    await this.flush();
+    await this.chain;
+  }
+}

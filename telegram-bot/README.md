@@ -14,7 +14,8 @@ Telegram bot for flight price assistant using local `codex app-server` and your 
   - `/cancel`
   - `/help`
 - Asynchronous queue with global concurrency = 1
-- Raw passthrough output: Codex output is delivered without rewriting (split into Telegram-safe chunks)
+- Streaming output: Codex deltas are pushed to Telegram in near real-time
+- Raw passthrough output: final Codex output is delivered without rewriting (split into Telegram-safe chunks)
 - Preflight health check before each user turn:
   - `browser-cli server status`
 
@@ -31,6 +32,7 @@ Copy `.env.example` and set values:
 - `MAX_TELEGRAM_MSG_LEN`
 - `APP_SERVER_REQUEST_TIMEOUT_MS`
 - `TURN_TIMEOUT_MS`
+  - inactivity timeout for one turn (default `1800000`)
 - `BROWSER_CLI_HEALTHCHECK_CMD`
 - `BROWSER_HEALTHCHECK_TIMEOUT_MS`
 - Optional: `CODEX_HOME`

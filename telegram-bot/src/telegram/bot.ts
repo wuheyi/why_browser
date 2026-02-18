@@ -5,8 +5,8 @@ import { AppServerClient } from '../codex/appServerClient.js';
 import { runBrowserHealthCheck } from '../health/browserCliHealth.js';
 import { JobQueue } from '../jobs/jobQueue.js';
 import { SessionManager } from '../session/sessionManager.js';
-import type { BotConfig, Job, TurnExecutionResult } from '../types.js';
-import { sendRawText } from './output.js';
+import type { AppServerEvent, BotConfig, Job, TurnExecutionResult } from '../types.js';
+import { sendRawText, TelegramDeltaStreamer } from './output.js';
 
 function getText(ctx: Context): string | null {
   const message = (ctx.message as { text?: unknown } | undefined) ?? undefined;
@@ -283,22 +283,108 @@ export class TelegramFlightBot {
     await this.appServer.ensureConversationReady(job.conversationId);
     await this.appServer.ensureConversationListener(job.conversationId);
 
-    await this.appServer.turnCreate(job.conversationId, job.userText);
+    const streamer = new TelegramDeltaStreamer(
+      telegram,
+      job.chatId,
+      this.config.maxTelegramMsgLen,
+      this.logger,
+      900
+    );
+    let streamedText = '';
+    let lastAgentSnapshot = '';
 
-    const result = await this.appServer.waitForTurnResult(job.conversationId, this.config.turnTimeoutMs);
-    await this.sendTurnResult(telegram, job.chatId, result);
+    const onTurnEvent = (event: AppServerEvent): void => {
+      switch (event.eventType) {
+        case 'agent_message_delta': {
+          const delta = typeof event.msg.delta === 'string' ? event.msg.delta : '';
+          if (delta) {
+            streamedText += delta;
+            lastAgentSnapshot += delta;
+            streamer.append(delta);
+          }
+          break;
+        }
+        case 'agent_message': {
+          const message = typeof event.msg.message === 'string' ? event.msg.message : '';
+          if (!message) break;
+          if (lastAgentSnapshot && message.startsWith(lastAgentSnapshot)) {
+            const delta = message.slice(lastAgentSnapshot.length);
+            if (delta) {
+              streamedText += delta;
+              streamer.append(delta);
+            }
+          } else if (!streamedText) {
+            streamedText = message;
+            streamer.append(message);
+          }
+          lastAgentSnapshot = message;
+          break;
+        }
+        case 'stream_error': {
+          const message = typeof event.msg.message === 'string' ? event.msg.message : '';
+          if (message) {
+            streamer.appendLine(`\n[stream_error] ${message}\n`);
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    };
+
+    await this.appServer.turnCreate(job.conversationId, job.userText);
+    const result = await this.appServer.waitForTurnResult(
+      job.conversationId,
+      this.config.turnTimeoutMs,
+      onTurnEvent
+    );
+    await streamer.close();
+    await this.sendTurnResult(telegram, job.chatId, result, streamedText);
   }
 
-  private async sendTurnResult(telegram: Telegram, chatId: number, result: TurnExecutionResult): Promise<void> {
+  private async sendTurnResult(
+    telegram: Telegram,
+    chatId: number,
+    result: TurnExecutionResult,
+    streamedText: string
+  ): Promise<void> {
     switch (result.status) {
       case 'completed': {
-        await sendRawText(
-          telegram,
-          chatId,
-          result.output,
-          this.config.maxTelegramMsgLen,
-          this.logger
-        );
+        const finalText = result.output ?? '';
+        if (!streamedText) {
+          await sendRawText(
+            telegram,
+            chatId,
+            finalText,
+            this.config.maxTelegramMsgLen,
+            this.logger
+          );
+          return;
+        }
+
+        if (finalText.startsWith(streamedText)) {
+          const tail = finalText.slice(streamedText.length);
+          if (tail) {
+            await sendRawText(
+              telegram,
+              chatId,
+              tail,
+              this.config.maxTelegramMsgLen,
+              this.logger
+            );
+          }
+          return;
+        }
+
+        if (finalText !== streamedText) {
+          await sendRawText(
+            telegram,
+            chatId,
+            `\n[final]\n${finalText}`,
+            this.config.maxTelegramMsgLen,
+            this.logger
+          );
+        }
         return;
       }
       case 'approval_requested': {

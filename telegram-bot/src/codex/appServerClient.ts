@@ -88,6 +88,7 @@ export class AppServerClient extends EventEmitter {
   private readonly clientName: string;
   private readonly clientVersion: string;
   private readonly baseInstructions: string;
+  private readonly defaultModel: string;
 
   private child: ReturnType<typeof execaCommand> | null = null;
   private stdoutReader: readline.Interface | null = null;
@@ -112,6 +113,7 @@ export class AppServerClient extends EventEmitter {
     this.clientName = options.clientName;
     this.clientVersion = options.clientVersion;
     this.baseInstructions = options.baseInstructions ?? '';
+    this.defaultModel = process.env.CODEX_MODEL?.trim() || 'gpt-5-codex';
   }
 
   async start(): Promise<void> {
@@ -424,11 +426,11 @@ export class AppServerClient extends EventEmitter {
 
   async createConversation(): Promise<NewConversationResponse> {
     const response = await this.request<NewConversationResponse>('newConversation', {
-      model: null,
+      model: this.defaultModel,
       profile: null,
-      cwd: null,
-      approvalPolicy: null,
-      sandbox: null,
+      cwd: this.cwd,
+      approvalPolicy: 'never',
+      sandbox: 'danger-full-access',
       config: null,
       baseInstructions: this.baseInstructions || null,
       includePlanTool: null,
@@ -470,7 +472,17 @@ export class AppServerClient extends EventEmitter {
   async resumeConversation(path: string): Promise<ResumeConversationResponse> {
     const response = await this.request<ResumeConversationResponse>('resumeConversation', {
       path,
-      overrides: null
+      overrides: {
+        model: this.defaultModel,
+        profile: null,
+        cwd: this.cwd,
+        approvalPolicy: 'never',
+        sandbox: 'danger-full-access',
+        config: null,
+        baseInstructions: this.baseInstructions || null,
+        includePlanTool: null,
+        includeApplyPatchTool: null
+      }
     });
     this.conversationRolloutPaths.set(response.conversationId, path);
     return response;
@@ -504,6 +516,28 @@ export class AppServerClient extends EventEmitter {
     });
   }
 
+  async sendUserTurn(conversationId: string, text: string): Promise<void> {
+    await this.request<Record<string, never>>('sendUserTurn', {
+      conversationId,
+      items: [
+        {
+          type: 'text',
+          data: {
+            text
+          }
+        }
+      ],
+      cwd: this.cwd,
+      approvalPolicy: 'never',
+      sandboxPolicy: {
+        mode: 'danger-full-access'
+      },
+      model: this.defaultModel,
+      effort: null,
+      summary: 'auto'
+    });
+  }
+
   async interruptConversation(conversationId: string): Promise<{ abortReason: string }> {
     return this.request<{ abortReason: string }>('interruptConversation', {
       conversationId
@@ -532,22 +566,43 @@ export class AppServerClient extends EventEmitter {
     this.conversationSubscriptions.delete(conversationId);
   }
 
-  async waitForTurnResult(conversationId: string, timeoutMs: number): Promise<TurnExecutionResult> {
+  async waitForTurnResult(
+    conversationId: string,
+    timeoutMs: number,
+    onTurnEvent?: (event: AppServerEvent) => void
+  ): Promise<TurnExecutionResult> {
     return new Promise<TurnExecutionResult>((resolve) => {
       let lastMessage = '';
       let streamError = '';
+      let timeout: NodeJS.Timeout | null = null;
 
       const finish = (result: TurnExecutionResult): void => {
-        clearTimeout(timeout);
-        this.off('event', onEvent);
+        if (timeout) {
+          clearTimeout(timeout);
+          timeout = null;
+        }
+        this.off('event', onEventListener);
         this.off('approval-requested', onApproval);
         resolve(result);
+      };
+
+      const resetTimeout = (): void => {
+        if (timeoutMs <= 0) return;
+        if (timeout) clearTimeout(timeout);
+        timeout = setTimeout(() => {
+          finish({
+            status: 'failed',
+            output: '',
+            reason: streamError || `turn timed out after ${timeoutMs}ms without new events`
+          });
+        }, timeoutMs);
       };
 
       const onApproval = (payload: ApprovalRequest): void => {
         if (payload.conversationId && payload.conversationId !== conversationId) {
           return;
         }
+        resetTimeout();
         finish({
           status: 'approval_requested',
           output: '',
@@ -555,8 +610,19 @@ export class AppServerClient extends EventEmitter {
         });
       };
 
-      const onEvent = (event: AppServerEvent): void => {
+      const onEventListener = (event: AppServerEvent): void => {
         if (event.conversationId !== conversationId) return;
+        resetTimeout();
+        if (onTurnEvent) {
+          try {
+            onTurnEvent(event);
+          } catch (error) {
+            this.logger.warn(
+              { error: error instanceof Error ? error.message : String(error) },
+              'waitForTurnResult onEvent callback failed'
+            );
+          }
+        }
 
         switch (event.eventType) {
           case 'agent_message_delta': {
@@ -616,16 +682,9 @@ export class AppServerClient extends EventEmitter {
             break;
         }
       };
+      resetTimeout();
 
-      const timeout = setTimeout(() => {
-        finish({
-          status: 'failed',
-          output: '',
-          reason: streamError || `turn timed out after ${timeoutMs}ms`
-        });
-      }, timeoutMs);
-
-      this.on('event', onEvent);
+      this.on('event', onEventListener);
       this.on('approval-requested', onApproval);
     });
   }
@@ -649,7 +708,7 @@ export class AppServerClient extends EventEmitter {
   }
 
   async turnCreate(conversationId: string, prompt: string): Promise<void> {
-    await this.sendUserMessage(conversationId, prompt);
+    await this.sendUserTurn(conversationId, prompt);
   }
 
   async turnAbort(conversationId: string): Promise<{ abortReason: string }> {
