@@ -53,6 +53,17 @@ function formatFailureReason(reason?: string): string {
   return `${trimmed.slice(0, 120)}...`;
 }
 
+function resolveCompletedRawOutput(
+  result: TurnExecutionResult,
+  fallbackOutput: string
+): { text: string; source: 'result_output' | 'agent_snapshot' } {
+  const resultOutput = result.output ?? '';
+  if (resultOutput.length > 0) {
+    return { text: resultOutput, source: 'result_output' };
+  }
+  return { text: fallbackOutput, source: 'agent_snapshot' };
+}
+
 export class TelegramFlightBot {
   private readonly config: BotConfig;
   private readonly logger: Logger;
@@ -337,10 +348,43 @@ export class TelegramFlightBot {
         this.config.turnTimeoutMs,
         onTurnEvent
       );
+      this.logTurnRawOutput(job, result, lastAgentSnapshot);
       await this.sendTurnResult(telegram, job.chatId, result, lastAgentSnapshot);
     } finally {
       stopTyping();
     }
+  }
+
+  private logTurnRawOutput(job: Job, result: TurnExecutionResult, fallbackOutput: string): void {
+    if (result.status === 'completed') {
+      const resolved = resolveCompletedRawOutput(result, fallbackOutput);
+      this.logger.info(
+        {
+          jobId: job.jobId,
+          chatId: job.chatId,
+          conversationId: job.conversationId,
+          status: result.status,
+          outputSource: resolved.source,
+          outputLength: resolved.text.length,
+          codexRawOutput: resolved.text
+        },
+        'codex raw completed output'
+      );
+      return;
+    }
+
+    this.logger.info(
+      {
+        jobId: job.jobId,
+        chatId: job.chatId,
+        conversationId: job.conversationId,
+        status: result.status,
+        reason: result.reason ?? null,
+        outputLength: (result.output ?? '').length,
+        codexRawOutput: result.output ?? ''
+      },
+      'codex raw non-completed output'
+    );
   }
 
   private async sendTurnResult(
