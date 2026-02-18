@@ -65,7 +65,8 @@ telegram-flight-bot status
 
 Notes:
 
-- `start` runs in background and writes logs to `logs/bot.out`
+- `start` runs in background and writes logs to `~/.telegram-flight-bot/bot.out`
+- PID file is `~/.telegram-flight-bot/telegram-bot.pid`
 - `stop` first sends `SIGTERM`, then `SIGKILL` if still alive after 10s
 - `status` reports `running (pid ...)` or `stopped`
 

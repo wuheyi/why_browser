@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { spawn } from 'node:child_process';
@@ -9,8 +10,11 @@ import { fileURLToPath } from 'node:url';
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(moduleDir, '..');
 const mainEntry = path.join(projectRoot, 'dist', 'main.js');
-const pidFile = path.join(projectRoot, 'artifacts', 'telegram-bot.pid');
-const logFile = path.join(projectRoot, 'logs', 'bot.out');
+const runtimeDir = process.env.TELEGRAM_BOT_RUNTIME_DIR
+  ? path.resolve(process.env.TELEGRAM_BOT_RUNTIME_DIR)
+  : path.join(os.homedir(), '.telegram-flight-bot');
+const pidFile = path.join(runtimeDir, 'telegram-bot.pid');
+const logFile = path.join(runtimeDir, 'bot.out');
 
 function printUsage(): void {
   console.log(`Usage: telegram-flight-bot <command>
