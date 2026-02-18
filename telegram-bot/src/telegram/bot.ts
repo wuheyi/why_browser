@@ -41,6 +41,18 @@ function buildHelpText(): string {
   ].join('\n');
 }
 
+function formatFailureReason(reason?: string): string {
+  if (!reason || reason.trim() === '') {
+    return '未知原因';
+  }
+
+  const trimmed = reason.trim();
+  if (trimmed.length <= 120) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, 120)}...`;
+}
+
 export class TelegramFlightBot {
   private readonly config: BotConfig;
   private readonly logger: Logger;
@@ -122,8 +134,11 @@ export class TelegramFlightBot {
       await this.sessionManager.setActiveConversation(chatId, created.conversationId);
       await this.sessionManager.setActiveSession(chatId, created.conversationId);
 
-      const suffix = name ? `\nNote: label "${name}" is not stored by app-server.` : '';
-      await ctx.reply(`New conversation: ${created.conversationId}${suffix}`);
+      if (name) {
+        await ctx.reply(`已创建新会话（备注：${name}）。`);
+      } else {
+        await ctx.reply('已创建新会话。');
+      }
     });
 
     this.bot.command('sessions', async (ctx) => {
@@ -170,7 +185,7 @@ export class TelegramFlightBot {
       await this.sessionManager.setActiveConversation(chatId, conversationId);
       await this.sessionManager.setActiveSession(chatId, conversationId);
 
-      await ctx.reply(`Switched active conversation to: ${conversationId}`);
+      await ctx.reply('已切换会话。');
     });
 
     this.bot.command('status', async (ctx) => {
@@ -202,7 +217,7 @@ export class TelegramFlightBot {
         return;
       }
 
-      await ctx.reply(`Cancellation requested for job ${cancelled.jobId}.`);
+      await ctx.reply('已请求取消当前任务。');
     });
 
     this.bot.on('text', async (ctx) => {
@@ -277,7 +292,7 @@ export class TelegramFlightBot {
         await sendRawText(
           telegram,
           job.chatId,
-          `[preflight failed] ${health.message}`,
+          `运行前检查失败：${health.message}`,
           this.config.maxTelegramMsgLen,
           this.logger
         );
@@ -348,17 +363,17 @@ export class TelegramFlightBot {
         return;
       }
       case 'approval_requested': {
-        const message = `[approval requested] App-server requested manual approval (${result.reason ?? 'unknown'}). Auto-denied in bot mode.`;
+        const message = `当前请求需要手动审批，机器人模式已自动拒绝。\n原因：${formatFailureReason(result.reason)}`;
         await sendRawText(telegram, chatId, message, this.config.maxTelegramMsgLen, this.logger);
         return;
       }
       case 'aborted': {
-        const message = `[turn aborted] ${result.reason ?? 'interrupted'}`;
+        const message = `任务已中断：${formatFailureReason(result.reason ?? 'interrupted')}`;
         await sendRawText(telegram, chatId, message, this.config.maxTelegramMsgLen, this.logger);
         return;
       }
       case 'failed': {
-        const message = `[turn failed] ${result.reason ?? 'unknown error'}`;
+        const message = `任务执行失败：${formatFailureReason(result.reason ?? 'unknown error')}`;
         await sendRawText(telegram, chatId, message, this.config.maxTelegramMsgLen, this.logger);
         return;
       }
