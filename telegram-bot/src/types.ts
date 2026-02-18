@@ -4,6 +4,8 @@ export interface BotConfig {
   codexAppServerCmd: string;
   codexAppServerCwd: string;
   codexHome?: string;
+  telegramMediaPathPolicy: TelegramMediaPathPolicy;
+  telegramImageSendMode: TelegramImageSendMode;
   stateFile: string;
   queueLimit: number;
   maxTelegramMsgLen: number;
@@ -50,3 +52,6 @@ export interface TurnExecutionResult {
   output: string;
   reason?: string;
 }
+
+export type TelegramMediaPathPolicy = 'workspace_only' | 'absolute_any' | 'artifacts_only';
+export type TelegramImageSendMode = 'photo' | 'document';

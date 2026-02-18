@@ -6,7 +6,7 @@ import { runBrowserHealthCheck } from '../health/browserCliHealth.js';
 import { JobQueue } from '../jobs/jobQueue.js';
 import { SessionManager } from '../session/sessionManager.js';
 import type { AppServerEvent, BotConfig, Job, TurnExecutionResult } from '../types.js';
-import { sendRawText } from './output.js';
+import { sendRawText, sendRichOutput } from './output.js';
 
 function getText(ctx: Context): string | null {
   const message = (ctx.message as { text?: unknown } | undefined) ?? undefined;
@@ -396,13 +396,18 @@ export class TelegramFlightBot {
     switch (result.status) {
       case 'completed': {
         const finalText = (result.output ?? '') || fallbackOutput;
-        await sendRawText(
+        await sendRichOutput(
           telegram,
           chatId,
           finalText,
           this.config.maxTelegramMsgLen,
           this.logger,
-          { parseMode: 'HTML' }
+          {
+            parseMode: 'HTML',
+            cwd: this.config.codexAppServerCwd,
+            pathPolicy: this.config.telegramMediaPathPolicy,
+            imageSendMode: this.config.telegramImageSendMode
+          }
         );
         return;
       }

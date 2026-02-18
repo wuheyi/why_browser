@@ -1,8 +1,34 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Logger } from 'pino';
-import type { Telegram } from 'telegraf';
+import { Input, type Telegram } from 'telegraf';
+import type { TelegramImageSendMode, TelegramMediaPathPolicy } from '../types.js';
 
 export interface SendRawTextOptions {
   parseMode?: 'Markdown' | 'MarkdownV2' | 'HTML';
+}
+
+export interface SendRichOutputOptions extends SendRawTextOptions {
+  cwd: string;
+  pathPolicy: TelegramMediaPathPolicy;
+  imageSendMode: TelegramImageSendMode;
+}
+
+type TelegramMediaType = 'photo' | 'voice' | 'audio' | 'document';
+type TelegramSendMethod = 'sendPhoto' | 'sendVoice' | 'sendAudio' | 'sendDocument';
+
+interface ResolvedMediaCandidate {
+  rawPath: string;
+  resolvedPath: string;
+  mediaType: TelegramMediaType;
+}
+
+interface MediaResolutionSummary {
+  accepted: ResolvedMediaCandidate[];
+  skippedByPolicy: number;
+  missingFiles: number;
+  invalidCandidates: number;
+  missingCandidates: string[];
 }
 
 export function splitTelegramText(text: string, maxLen: number): string[] {
@@ -281,6 +307,258 @@ function htmlToPlainText(text: string): string {
   ).replace(/\n{3,}/g, '\n\n');
 }
 
+function normalizePathToken(raw: string): string {
+  return raw.trim().replace(/^['"`]+|['"`]+$/g, '');
+}
+
+function looksLikeLocalPathToken(raw: string): boolean {
+  const token = normalizePathToken(raw);
+  if (!token) return false;
+  if (/^(?:https?|tg):\/\//i.test(token)) return false;
+  if (token.includes('://')) return false;
+  if (!token.includes('/')) return false;
+  if (token.includes('?') || token.includes('#')) return false;
+  if (/[\[\]()<>{}]/.test(token)) return false;
+  if (!/[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,10}$/.test(token)) return false;
+
+  if (!(token.startsWith('/') || token.startsWith('./') || token.startsWith('../'))) {
+    const firstSegment = token.split('/')[0] ?? '';
+    if (firstSegment.includes('.')) return false;
+  }
+  return true;
+}
+
+function extractMediaPathCandidates(text: string): string[] {
+  const extracted: string[] = [];
+  const seen = new Set<string>();
+  const push = (value: string): void => {
+    const token = normalizePathToken(value);
+    if (!looksLikeLocalPathToken(token)) return;
+    if (seen.has(token)) return;
+    seen.add(token);
+    extracted.push(token);
+  };
+
+  text.replace(/!\[[^\]]*]\(([^)\n]+)\)/g, (_match, candidate: string) => {
+    push(candidate);
+    return _match;
+  });
+
+  text.replace(/`([^`\n]+)`/g, (_match, candidate: string) => {
+    push(candidate);
+    return _match;
+  });
+
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const withoutPrefix = line.replace(/^(?:\d+\.\s+|[-*]\s+)/, '');
+    const barePathPattern = /(?:^|[\s(])((?:\/|\.{1,2}\/|[A-Za-z0-9_-]+\/)[A-Za-z0-9._/-]*\.[A-Za-z0-9]{1,10})(?=$|[\s),，。:：;；!！?？])/g;
+    for (const match of withoutPrefix.matchAll(barePathPattern)) {
+      if (match[1]) {
+        push(match[1]);
+      }
+    }
+  }
+
+  return extracted;
+}
+
+function isPathWithin(baseDir: string, targetPath: string): boolean {
+  const rel = path.relative(baseDir, targetPath);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function isPathAllowed(
+  resolvedPath: string,
+  cwd: string,
+  policy: TelegramMediaPathPolicy
+): boolean {
+  const normalizedCwd = path.resolve(cwd);
+  if (policy === 'absolute_any') {
+    return path.isAbsolute(resolvedPath);
+  }
+
+  if (policy === 'workspace_only') {
+    return isPathWithin(normalizedCwd, resolvedPath);
+  }
+
+  const artifactsRoot = path.resolve(normalizedCwd, 'artifacts');
+  return isPathWithin(artifactsRoot, resolvedPath);
+}
+
+function detectMediaType(filePath: string): TelegramMediaType {
+  const ext = path.extname(filePath).toLowerCase().replace(/^\./, '');
+  if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) return 'photo';
+  if (ext === 'ogg') return 'voice';
+  if (['mp3', 'm4a', 'wav', 'aac'].includes(ext)) return 'audio';
+  return 'document';
+}
+
+function resolveMediaCandidates(
+  candidates: string[],
+  cwd: string,
+  pathPolicy: TelegramMediaPathPolicy
+): MediaResolutionSummary {
+  const accepted: ResolvedMediaCandidate[] = [];
+  const dedupe = new Set<string>();
+  let skippedByPolicy = 0;
+  let missingFiles = 0;
+  let invalidCandidates = 0;
+  const missingCandidates: string[] = [];
+
+  for (const candidate of candidates) {
+    const normalized = normalizePathToken(candidate);
+    const resolvedPath = path.isAbsolute(normalized)
+      ? path.normalize(normalized)
+      : path.resolve(cwd, normalized);
+
+    if (!path.isAbsolute(resolvedPath)) {
+      invalidCandidates += 1;
+      continue;
+    }
+
+    if (!isPathAllowed(resolvedPath, cwd, pathPolicy)) {
+      skippedByPolicy += 1;
+      continue;
+    }
+
+    if (!fs.existsSync(resolvedPath)) {
+      missingFiles += 1;
+      missingCandidates.push(normalized);
+      continue;
+    }
+
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(resolvedPath);
+    } catch {
+      missingFiles += 1;
+      missingCandidates.push(normalized);
+      continue;
+    }
+    if (!stat.isFile()) {
+      invalidCandidates += 1;
+      continue;
+    }
+
+    if (dedupe.has(resolvedPath)) {
+      continue;
+    }
+    dedupe.add(resolvedPath);
+
+    accepted.push({
+      rawPath: normalized,
+      resolvedPath,
+      mediaType: detectMediaType(resolvedPath)
+    });
+  }
+
+  return { accepted, skippedByPolicy, missingFiles, invalidCandidates, missingCandidates };
+}
+
+function startsWithKnownPath(text: string, knownPaths: string[]): boolean {
+  const firstToken = text.split(/\s+/)[0] ?? '';
+  const normalizedFirst = normalizePathToken(firstToken).replace(/[，,:：。)\]]+$/g, '');
+  if (knownPaths.includes(normalizedFirst)) return true;
+
+  for (const known of knownPaths) {
+    if (text === known) return true;
+    if (text.startsWith(`${known} `)) return true;
+    if (text.startsWith(`\`${known}\``)) return true;
+    if (text.startsWith(`${known}：`)) return true;
+    if (text.startsWith(`${known}:`)) return true;
+    if (text.startsWith(`${known}，`)) return true;
+    if (text.startsWith(`${known},`)) return true;
+    if (text.startsWith(`${known}。`)) return true;
+    if (text.startsWith(`${known}——`)) return true;
+    if (text.startsWith(`${known}--`)) return true;
+    if (text.startsWith(`${known})`)) return true;
+  }
+  return false;
+}
+
+function removeKnownPathFragments(line: string, knownPaths: string[]): string {
+  let output = line;
+  const sorted = [...knownPaths].sort((a, b) => b.length - a.length);
+  for (const known of sorted) {
+    if (!known) continue;
+    output = output.split(known).join('');
+  }
+  return output
+    .replace(/``+/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\(\s*\)/g, '')
+    .replace(/^\s*[-*]\s*$/, '')
+    .replace(/^\s*\d+\.\s*$/, '');
+}
+
+function cleanTextAfterMediaExtraction(text: string, knownPaths: string[]): string {
+  let output = text;
+
+  output = output.replace(/!\[[^\]]*]\(([^)\n]+)\)/g, (_match, candidate: string) => {
+    const normalized = normalizePathToken(candidate);
+    return knownPaths.includes(normalized) ? '' : _match;
+  });
+
+  const lines = output.split('\n');
+  const kept: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (kept.length > 0 && kept[kept.length - 1] !== '') {
+        kept.push('');
+      }
+      continue;
+    }
+
+    const withoutPrefix = trimmed.replace(/^(?:\d+\.\s+|[-*]\s+)/, '');
+    if (startsWithKnownPath(withoutPrefix, knownPaths)) {
+      continue;
+    }
+
+    const inlineCleaned = line.replace(/`([^`\n]+)`/g, (_match, candidate: string) => {
+      const normalized = normalizePathToken(candidate);
+      return knownPaths.includes(normalized) ? '' : _match;
+    });
+    const cleanedLine = removeKnownPathFragments(inlineCleaned, knownPaths).trim();
+    if (!cleanedLine) continue;
+    if (/^(?:[-*]|\d+\.)\s*$/.test(cleanedLine)) continue;
+    kept.push(cleanedLine);
+  }
+
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+async function sendMediaByType(
+  telegram: Telegram,
+  chatId: number,
+  mediaType: TelegramMediaType,
+  filePath: string,
+  imageSendMode: TelegramImageSendMode
+): Promise<TelegramSendMethod> {
+  switch (mediaType) {
+    case 'photo': {
+      if (imageSendMode === 'document') {
+        await telegram.sendDocument(chatId, Input.fromLocalFile(filePath));
+        return 'sendDocument';
+      }
+      await telegram.sendPhoto(chatId, Input.fromLocalFile(filePath));
+      return 'sendPhoto';
+    }
+    case 'voice':
+      await telegram.sendVoice(chatId, Input.fromLocalFile(filePath));
+      return 'sendVoice';
+    case 'audio':
+      await telegram.sendAudio(chatId, Input.fromLocalFile(filePath));
+      return 'sendAudio';
+    default:
+      await telegram.sendDocument(chatId, Input.fromLocalFile(filePath));
+      return 'sendDocument';
+  }
+}
+
 function getErrorDescription(error: unknown): string {
   if (error && typeof error === 'object') {
     const maybeResponse = (error as { response?: { description?: unknown } }).response;
@@ -309,6 +587,141 @@ function buildSendOptions(parseMode?: SendRawTextOptions['parseMode']): {
     return { parse_mode: parseMode, disable_web_page_preview: true };
   }
   return { disable_web_page_preview: true };
+}
+
+export async function sendRichOutput(
+  telegram: Telegram,
+  chatId: number,
+  text: string,
+  maxLen: number,
+  logger: Logger,
+  options: SendRichOutputOptions
+): Promise<void> {
+  const payloadRaw = text.length > 0 ? text : '[empty output]';
+  const extractedCandidates = extractMediaPathCandidates(payloadRaw);
+  const resolution = resolveMediaCandidates(extractedCandidates, options.cwd, options.pathPolicy);
+
+  logger.info(
+    {
+      chatId,
+      pathPolicy: options.pathPolicy,
+      extractedCount: extractedCandidates.length,
+      acceptedCount: resolution.accepted.length,
+      skippedByPolicy: resolution.skippedByPolicy,
+      missingFiles: resolution.missingFiles,
+      invalidCandidates: resolution.invalidCandidates
+    },
+    'telegram media extracted'
+  );
+
+  const failedFiles = resolution.missingCandidates.map((item) => path.basename(item));
+  if (resolution.missingCandidates.length > 0) {
+    logger.warn(
+      {
+        chatId,
+        files: resolution.missingCandidates
+      },
+      'telegram media file missing'
+    );
+  }
+  for (const media of resolution.accepted) {
+    try {
+      const sentMethod = await sendMediaByType(
+        telegram,
+        chatId,
+        media.mediaType,
+        media.resolvedPath,
+        options.imageSendMode
+      );
+      logger.info(
+        {
+          chatId,
+          mediaType: media.mediaType,
+          filename: path.basename(media.resolvedPath),
+          method: sentMethod
+        },
+        'telegram media sent'
+      );
+    } catch (error) {
+      if (media.mediaType === 'photo' && options.imageSendMode === 'photo') {
+        logger.warn(
+          {
+            chatId,
+            filename: path.basename(media.resolvedPath),
+            error: getErrorDescription(error)
+          },
+          'telegram media send failed; fallback to sendDocument'
+        );
+        try {
+          const fallbackMethod = await sendMediaByType(
+            telegram,
+            chatId,
+            'document',
+            media.resolvedPath,
+            options.imageSendMode
+          );
+          logger.info(
+            {
+              chatId,
+              mediaType: 'document',
+              filename: path.basename(media.resolvedPath),
+              method: fallbackMethod
+            },
+            'telegram media sent'
+          );
+          continue;
+        } catch (fallbackError) {
+          logger.error(
+            {
+              chatId,
+              filename: path.basename(media.resolvedPath),
+              mediaType: media.mediaType,
+              error: getErrorDescription(fallbackError)
+            },
+            'telegram media send failed'
+          );
+          failedFiles.push(path.basename(media.resolvedPath));
+          continue;
+        }
+      }
+
+      logger.error(
+        {
+          chatId,
+          filename: path.basename(media.resolvedPath),
+          mediaType: media.mediaType,
+          error: getErrorDescription(error)
+        },
+        'telegram media send failed'
+      );
+      failedFiles.push(path.basename(media.resolvedPath));
+    }
+  }
+
+  const knownPaths = Array.from(
+    new Set([
+      ...extractedCandidates.map((item) => normalizePathToken(item)),
+      ...resolution.accepted.map((item) => item.resolvedPath)
+    ])
+  );
+
+  let cleanedText = cleanTextAfterMediaExtraction(payloadRaw, knownPaths);
+  const uniqueFailedFiles = Array.from(new Set(failedFiles));
+  if (uniqueFailedFiles.length > 0) {
+    const failedMessage = `以下文件发送失败：${uniqueFailedFiles.join(', ')}`;
+    cleanedText = cleanedText ? `${cleanedText}\n\n${failedMessage}` : failedMessage;
+  }
+
+  if (cleanedText.length === 0) {
+    if (resolution.accepted.length > 0) {
+      return;
+    }
+    cleanedText = '[empty output]';
+  }
+
+  await sendRawText(telegram, chatId, cleanedText, maxLen, logger, {
+    parseMode: options.parseMode
+  });
 }
 
 export async function sendRawText(
