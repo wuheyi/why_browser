@@ -5,10 +5,14 @@
   "type": "module",
   "description": "Telegram bot integrated with Codex App Server for flight price assistant",
   "main": "dist/main.js",
+  "bin": {
+    "telegram-flight-bot": "dist/ctl.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/main.ts",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "botctl": "node dist/ctl.js"
   },
   "engines": {
     "node": ">=18.18.0"

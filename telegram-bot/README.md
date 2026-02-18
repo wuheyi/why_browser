@@ -46,6 +46,29 @@ npm run build
 npm run start
 ```
 
+## Global CLI Install
+
+```bash
+cd /Users/aisha/Documents/code/browser-use-cli/telegram-bot
+npm install
+npm run build
+npm link
+```
+
+After that, you can manage the bot with:
+
+```bash
+telegram-flight-bot start
+telegram-flight-bot stop
+telegram-flight-bot status
+```
+
+Notes:
+
+- `start` runs in background and writes logs to `logs/bot.out`
+- `stop` first sends `SIGTERM`, then `SIGKILL` if still alive after 10s
+- `status` reports `running (pid ...)` or `stopped`
+
 ## Notes
 
 - The bot auto-denies approval requests (`execCommandApproval` / `applyPatchApproval`) and returns an approval-required message.

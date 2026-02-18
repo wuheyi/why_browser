@@ -2,3 +2,5 @@ node_modules
 dist
 .env
 .npm-cache
+logs/*.out
+artifacts/*.pid

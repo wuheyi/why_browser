@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { BotConfig } from './types.js';
 
@@ -18,6 +20,50 @@ const envSchema = z.object({
   APP_SERVER_CLIENT_NAME: z.string().default('tg-flight-bot'),
   APP_SERVER_CLIENT_VERSION: z.string().default('0.1.0')
 });
+
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(moduleDir, '..');
+const envFilePath = path.join(projectRoot, '.env');
+
+function stripOptionalQuotes(value: string): string {
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    return value.slice(1, -1);
+  }
+  return value;
+}
+
+function loadDotEnvIfPresent(): void {
+  if (!fs.existsSync(envFilePath)) {
+    return;
+  }
+
+  const content = fs.readFileSync(envFilePath, 'utf8');
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line === '' || line.startsWith('#')) {
+      continue;
+    }
+
+    const equalIndex = line.indexOf('=');
+    if (equalIndex <= 0) {
+      continue;
+    }
+
+    let key = line.slice(0, equalIndex).trim();
+    if (key.startsWith('export ')) {
+      key = key.slice('export '.length).trim();
+    }
+    if (!key || process.env[key] !== undefined) {
+      continue;
+    }
+
+    const rawValue = line.slice(equalIndex + 1).trim();
+    process.env[key] = stripOptionalQuotes(rawValue);
+  }
+}
 
 function parseAllowedUserIds(raw: string): Set<number> | null {
   const value = raw.trim();
@@ -40,6 +86,7 @@ function parseAllowedUserIds(raw: string): Set<number> | null {
 }
 
 export function loadConfig(): BotConfig {
+  loadDotEnvIfPresent();
   const parsed = envSchema.parse(process.env);
   return {
     telegramToken: parsed.TELEGRAM_BOT_TOKEN,
