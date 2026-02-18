@@ -12,6 +12,8 @@ export interface SendRichOutputOptions extends SendRawTextOptions {
   cwd: string;
   pathPolicy: TelegramMediaPathPolicy;
   imageSendMode: TelegramImageSendMode;
+  mediaPathHints?: string[];
+  alreadySentMediaPaths?: Set<string>;
 }
 
 type TelegramMediaType = 'photo' | 'voice' | 'audio' | 'document';
@@ -328,7 +330,7 @@ function looksLikeLocalPathToken(raw: string): boolean {
   return true;
 }
 
-function extractMediaPathCandidates(text: string): string[] {
+export function extractMediaPathCandidates(text: string): string[] {
   const extracted: string[] = [];
   const seen = new Set<string>();
   const push = (value: string): void => {
@@ -362,6 +364,21 @@ function extractMediaPathCandidates(text: string): string[] {
   }
 
   return extracted;
+}
+
+function mergeUniquePathCandidates(...candidateLists: string[][]): string[] {
+  const merged: string[] = [];
+  const seen = new Set<string>();
+  for (const list of candidateLists) {
+    for (const item of list) {
+      const normalized = normalizePathToken(item);
+      if (!looksLikeLocalPathToken(normalized)) continue;
+      if (seen.has(normalized)) continue;
+      seen.add(normalized);
+      merged.push(normalized);
+    }
+  }
+  return merged;
 }
 
 function isPathWithin(baseDir: string, targetPath: string): boolean {
@@ -598,13 +615,17 @@ export async function sendRichOutput(
   options: SendRichOutputOptions
 ): Promise<void> {
   const payloadRaw = text.length > 0 ? text : '[empty output]';
-  const extractedCandidates = extractMediaPathCandidates(payloadRaw);
+  const extractedFromText = extractMediaPathCandidates(payloadRaw);
+  const extractedFromHints = (options.mediaPathHints ?? []).flatMap((hint) => extractMediaPathCandidates(hint));
+  const extractedCandidates = mergeUniquePathCandidates(extractedFromText, extractedFromHints);
   const resolution = resolveMediaCandidates(extractedCandidates, options.cwd, options.pathPolicy);
 
   logger.info(
     {
       chatId,
       pathPolicy: options.pathPolicy,
+      textExtractedCount: extractedFromText.length,
+      hintExtractedCount: extractedFromHints.length,
       extractedCount: extractedCandidates.length,
       acceptedCount: resolution.accepted.length,
       skippedByPolicy: resolution.skippedByPolicy,
@@ -625,6 +646,18 @@ export async function sendRichOutput(
     );
   }
   for (const media of resolution.accepted) {
+    if (options.alreadySentMediaPaths?.has(media.resolvedPath)) {
+      logger.debug(
+        {
+          chatId,
+          filename: path.basename(media.resolvedPath),
+          mediaType: media.mediaType
+        },
+        'telegram media skipped duplicate'
+      );
+      continue;
+    }
+
     try {
       const sentMethod = await sendMediaByType(
         telegram,
@@ -642,6 +675,7 @@ export async function sendRichOutput(
         },
         'telegram media sent'
       );
+      options.alreadySentMediaPaths?.add(media.resolvedPath);
     } catch (error) {
       if (media.mediaType === 'photo' && options.imageSendMode === 'photo') {
         logger.warn(
@@ -669,6 +703,7 @@ export async function sendRichOutput(
             },
             'telegram media sent'
           );
+          options.alreadySentMediaPaths?.add(media.resolvedPath);
           continue;
         } catch (fallbackError) {
           logger.error(

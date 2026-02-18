@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { Context, Telegram } from 'telegraf';
 import { Telegraf } from 'telegraf';
 import type { Logger } from 'pino';
@@ -6,7 +7,7 @@ import { runBrowserHealthCheck } from '../health/browserCliHealth.js';
 import { JobQueue } from '../jobs/jobQueue.js';
 import { SessionManager } from '../session/sessionManager.js';
 import type { AppServerEvent, BotConfig, Job, TurnExecutionResult } from '../types.js';
-import { sendRawText, sendRichOutput } from './output.js';
+import { extractMediaPathCandidates, sendRawText, sendRichOutput } from './output.js';
 
 function getText(ctx: Context): string | null {
   const message = (ctx.message as { text?: unknown } | undefined) ?? undefined;
@@ -62,6 +63,79 @@ function resolveCompletedRawOutput(
     return { text: resultOutput, source: 'result_output' };
   }
   return { text: fallbackOutput, source: 'agent_snapshot' };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function tryParseJson(raw: string): unknown | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+function mayContainMediaPath(raw: string): boolean {
+  if (raw.length <= 200_000) return true;
+  return /(artifacts\/|\/Users\/|\.png\b|\.jpe?g\b|\.gif\b|\.webp\b|\.ogg\b|\.mp3\b|\.m4a\b|\.wav\b|\.aac\b|\.pdf\b)/i.test(raw);
+}
+
+function hasSupportedOutboundMediaExt(candidatePath: string): boolean {
+  const ext = path.extname(candidatePath).toLowerCase();
+  return [
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.gif',
+    '.webp',
+    '.ogg',
+    '.mp3',
+    '.m4a',
+    '.wav',
+    '.aac',
+    '.pdf'
+  ].includes(ext);
+}
+
+function collectMediaPathHints(value: unknown, out: Set<string>, depth = 0): void {
+  if (depth > 8 || value === null || value === undefined) return;
+
+  if (typeof value === 'string') {
+    if (!mayContainMediaPath(value)) return;
+    for (const candidate of extractMediaPathCandidates(value)) {
+      if (!hasSupportedOutboundMediaExt(candidate)) continue;
+      out.add(candidate);
+    }
+    const parsed = tryParseJson(value);
+    if (parsed !== null) {
+      collectMediaPathHints(parsed, out, depth + 1);
+    }
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectMediaPathHints(item, out, depth + 1);
+    }
+    return;
+  }
+
+  if (!isRecord(value)) return;
+  for (const nested of Object.values(value)) {
+    collectMediaPathHints(nested, out, depth + 1);
+  }
+}
+
+function extractMediaPathHintsFromEvent(event: AppServerEvent): string[] {
+  const hints = new Set<string>();
+  collectMediaPathHints(event.msg, hints);
+  collectMediaPathHints(event.raw, hints);
+  return Array.from(hints);
 }
 
 export class TelegramFlightBot {
@@ -314,8 +388,61 @@ export class TelegramFlightBot {
       await this.appServer.ensureConversationListener(job.conversationId);
 
       let lastAgentSnapshot = '';
+      const mediaPathHints = new Set<string>();
+      const sentMediaPaths = new Set<string>();
+      let lastForwardedAgentMessage = '';
+      let streamForwardChain: Promise<void> = Promise.resolve();
+
+      const queueForwardAgentMessage = (message: string): void => {
+        const hintSnapshot = Array.from(mediaPathHints);
+        streamForwardChain = streamForwardChain
+          .then(async () => {
+            await sendRichOutput(
+              telegram,
+              job.chatId,
+              message,
+              this.config.maxTelegramMsgLen,
+              this.logger,
+              {
+                parseMode: 'HTML',
+                cwd: this.config.codexAppServerCwd,
+                pathPolicy: this.config.telegramMediaPathPolicy,
+                imageSendMode: this.config.telegramImageSendMode,
+                mediaPathHints: hintSnapshot,
+                alreadySentMediaPaths: sentMediaPaths
+              }
+            );
+          })
+          .catch((error) => {
+            this.logger.error(
+              {
+                chatId: job.chatId,
+                conversationId: job.conversationId,
+                error: error instanceof Error ? error.message : String(error)
+              },
+              'failed to forward intermediate agent message'
+            );
+          });
+      };
 
       const onTurnEvent = (event: AppServerEvent): void => {
+        const newlyDetected = extractMediaPathHintsFromEvent(event).filter((hint) => !mediaPathHints.has(hint));
+        for (const hint of newlyDetected) {
+          mediaPathHints.add(hint);
+        }
+        if (newlyDetected.length > 0) {
+          this.logger.info(
+            {
+              chatId: job.chatId,
+              conversationId: job.conversationId,
+              eventType: event.eventType,
+              newHintCount: newlyDetected.length,
+              totalHintCount: mediaPathHints.size
+            },
+            'telegram media hint detected from turn event'
+          );
+        }
+
         switch (event.eventType) {
           case 'agent_message_delta': {
             const delta = typeof event.msg.delta === 'string' ? event.msg.delta : '';
@@ -328,6 +455,19 @@ export class TelegramFlightBot {
             const message = typeof event.msg.message === 'string' ? event.msg.message : '';
             if (!message) break;
             lastAgentSnapshot = message;
+            if (message !== lastForwardedAgentMessage) {
+              lastForwardedAgentMessage = message;
+              this.logger.info(
+                {
+                  chatId: job.chatId,
+                  conversationId: job.conversationId,
+                  outputLength: message.length,
+                  codexRawOutput: message
+                },
+                'codex raw intermediate output'
+              );
+              queueForwardAgentMessage(message);
+            }
             break;
           }
           case 'stream_error': {
@@ -348,14 +488,29 @@ export class TelegramFlightBot {
         this.config.turnTimeoutMs,
         onTurnEvent
       );
-      this.logTurnRawOutput(job, result, lastAgentSnapshot);
-      await this.sendTurnResult(telegram, job.chatId, result, lastAgentSnapshot);
+      await streamForwardChain;
+      const mediaPathHintList = Array.from(mediaPathHints);
+      this.logTurnRawOutput(job, result, lastAgentSnapshot, mediaPathHintList);
+      await this.sendTurnResult(
+        telegram,
+        job.chatId,
+        result,
+        lastAgentSnapshot,
+        mediaPathHintList,
+        lastForwardedAgentMessage,
+        sentMediaPaths
+      );
     } finally {
       stopTyping();
     }
   }
 
-  private logTurnRawOutput(job: Job, result: TurnExecutionResult, fallbackOutput: string): void {
+  private logTurnRawOutput(
+    job: Job,
+    result: TurnExecutionResult,
+    fallbackOutput: string,
+    mediaPathHints: string[]
+  ): void {
     if (result.status === 'completed') {
       const resolved = resolveCompletedRawOutput(result, fallbackOutput);
       this.logger.info(
@@ -366,6 +521,8 @@ export class TelegramFlightBot {
           status: result.status,
           outputSource: resolved.source,
           outputLength: resolved.text.length,
+          mediaHintCount: mediaPathHints.length,
+          mediaHints: mediaPathHints.slice(0, 10),
           codexRawOutput: resolved.text
         },
         'codex raw completed output'
@@ -381,6 +538,8 @@ export class TelegramFlightBot {
         status: result.status,
         reason: result.reason ?? null,
         outputLength: (result.output ?? '').length,
+        mediaHintCount: mediaPathHints.length,
+        mediaHints: mediaPathHints.slice(0, 10),
         codexRawOutput: result.output ?? ''
       },
       'codex raw non-completed output'
@@ -391,11 +550,39 @@ export class TelegramFlightBot {
     telegram: Telegram,
     chatId: number,
     result: TurnExecutionResult,
-    fallbackOutput: string
+    fallbackOutput: string,
+    mediaPathHints: string[],
+    lastForwardedAgentMessage: string,
+    sentMediaPaths: Set<string>
   ): Promise<void> {
     switch (result.status) {
       case 'completed': {
-        const finalText = (result.output ?? '') || fallbackOutput;
+        const finalText = resolveCompletedRawOutput(result, fallbackOutput).text;
+        const shouldSkipText =
+          finalText.trim().length > 0 &&
+          finalText.trim() === lastForwardedAgentMessage.trim();
+
+        if (shouldSkipText) {
+          if (mediaPathHints.length > 0) {
+            await sendRichOutput(
+              telegram,
+              chatId,
+              '',
+              this.config.maxTelegramMsgLen,
+              this.logger,
+              {
+                parseMode: 'HTML',
+                cwd: this.config.codexAppServerCwd,
+                pathPolicy: this.config.telegramMediaPathPolicy,
+                imageSendMode: this.config.telegramImageSendMode,
+                mediaPathHints,
+                alreadySentMediaPaths: sentMediaPaths
+              }
+            );
+          }
+          return;
+        }
+
         await sendRichOutput(
           telegram,
           chatId,
@@ -406,7 +593,9 @@ export class TelegramFlightBot {
             parseMode: 'HTML',
             cwd: this.config.codexAppServerCwd,
             pathPolicy: this.config.telegramMediaPathPolicy,
-            imageSendMode: this.config.telegramImageSendMode
+            imageSendMode: this.config.telegramImageSendMode,
+            mediaPathHints,
+            alreadySentMediaPaths: sentMediaPaths
           }
         );
         return;
