@@ -716,6 +716,56 @@ function pickJdDateRef(date: string, snapshotText: string): string | null {
   return null;
 }
 
+async function dismissFliggyNotifyPopup(): Promise<boolean> {
+  const selectors = [
+    '#J_Flight_Notify_Close_Btn',
+    '.flight-notify-panel-container #J_Flight_Notify_Close_Btn',
+    '.flight-notify-panel-container .notify-button'
+  ];
+
+  for (const selector of selectors) {
+    const count = await getCount(selector).catch(() => 0);
+    if (count <= 0) continue;
+
+    try {
+      await click(selector);
+      await waitMs(450);
+      return true;
+    } catch {
+      // Ignore and continue with fallback selectors.
+    }
+  }
+
+  try {
+    const snap = await snapshot({ fullPage: true, maxChars: 32000 });
+    const closeRef =
+      findRefFromSnapshot(
+        snap,
+        (line) =>
+          line.includes('button "我知道了"') ||
+          line.includes('generic "我知道了"') ||
+          line.includes('"我知道了"')
+      ) ||
+      findRefByGenericText(snap, (text) => text.includes('我知道了') || text.trim() === '知道了');
+    if (closeRef) {
+      await click(closeRef);
+      await waitMs(450);
+      return true;
+    }
+  } catch {
+    // Ignore and continue with keyboard fallback.
+  }
+
+  try {
+    await runBrowserAction('press', { key: 'Escape' });
+    await waitMs(200);
+  } catch {
+    // Ignore final fallback failures.
+  }
+
+  return false;
+}
+
 function filterFlights(
   rows: FlightResult[],
   start: string,
@@ -1431,6 +1481,9 @@ export function registerFlightCommands(program: Command): void {
               final_title: outcome.last_title
             };
             try {
+              if (platform === 'fliggy') {
+                await dismissFliggyNotifyPopup();
+              }
               const dataUrl = await takeScreenshotDataUrl();
               const filename = [
                 safePathToken(from),
