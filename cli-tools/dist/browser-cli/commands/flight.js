@@ -161,6 +161,40 @@ function isValidDate(value) {
     const date = new Date(`${value}T00:00:00Z`);
     return !Number.isNaN(date.getTime());
 }
+function toDateKey(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
+        return null;
+    const [yearRaw, monthRaw, dayRaw] = value.split('-');
+    const year = Number.parseInt(yearRaw, 10);
+    const month = Number.parseInt(monthRaw, 10);
+    const day = Number.parseInt(dayRaw, 10);
+    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day))
+        return null;
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year ||
+        date.getUTCMonth() + 1 !== month ||
+        date.getUTCDate() !== day) {
+        return null;
+    }
+    return year * 10_000 + month * 100 + day;
+}
+function todayDateKey() {
+    const now = new Date();
+    return now.getFullYear() * 10_000 + (now.getMonth() + 1) * 100 + now.getDate();
+}
+function isPastDate(value) {
+    const dateKey = toDateKey(value);
+    if (dateKey === null)
+        return false;
+    return dateKey < todayDateKey();
+}
+function todayIsoDate() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
 function isValidTime(value) {
     if (!/^\d{2}:\d{2}$/.test(value))
         return false;
@@ -342,6 +376,11 @@ function refOrSelector(target) {
 async function navigate(url) {
     await runBrowserAction('navigate', { url });
 }
+async function navigateFresh(url) {
+    await navigate('about:blank');
+    await waitMs(160);
+    await navigate(url);
+}
 async function waitMs(ms) {
     await runBrowserAction('wait', { ms });
 }
@@ -423,6 +462,82 @@ async function getPageMeta() {
         getTitle().catch(() => '')
     ]);
     return { url, title };
+}
+function hostMatches(hostname, expectedRoot) {
+    return hostname === expectedRoot || hostname.endsWith(`.${expectedRoot}`);
+}
+function assertRouteAndDateFromMeta(platform, meta, context) {
+    let parsed;
+    try {
+        parsed = new URL(meta.url);
+    }
+    catch {
+        throw new Error(`invalid url: ${meta.url || '<empty>'}`);
+    }
+    const host = parsed.hostname.toLowerCase();
+    const pathLower = parsed.pathname.toLowerCase();
+    if (platform === 'ctrip') {
+        if (!hostMatches(host, 'ctrip.com')) {
+            throw new Error(`unexpected host: ${parsed.hostname}`);
+        }
+        const routeToken = `oneway-${context.fromIata.toLowerCase()}-${context.toIata.toLowerCase()}`;
+        if (!pathLower.includes(routeToken)) {
+            throw new Error(`route mismatch in url path: ${parsed.pathname}`);
+        }
+        const depDate = parsed.searchParams.get('depdate');
+        if (depDate !== context.date) {
+            throw new Error(`depdate mismatch: expected ${context.date}, got ${depDate || '<empty>'}`);
+        }
+        return;
+    }
+    if (platform === 'tongcheng') {
+        if (!hostMatches(host, 'ly.com')) {
+            throw new Error(`unexpected host: ${parsed.hostname}`);
+        }
+        const routeToken = `/oneway/${context.fromIata.toLowerCase()}-${context.toIata.toLowerCase()}`;
+        if (!pathLower.includes(routeToken)) {
+            throw new Error(`route mismatch in url path: ${parsed.pathname}`);
+        }
+        const depDate = parsed.searchParams.get('date');
+        if (depDate !== context.date) {
+            throw new Error(`date mismatch: expected ${context.date}, got ${depDate || '<empty>'}`);
+        }
+        return;
+    }
+    if (platform === 'fliggy') {
+        if (!hostMatches(host, 'fliggy.com')) {
+            throw new Error(`unexpected host: ${parsed.hostname}`);
+        }
+        const expectedDep = context.fromIata === 'XIY' ? 'SIA' : context.fromIata;
+        const dep = (parsed.searchParams.get('depCity') || '').toUpperCase();
+        const arr = (parsed.searchParams.get('arrCity') || '').toUpperCase();
+        const depDate = parsed.searchParams.get('depDate');
+        if (dep !== expectedDep) {
+            throw new Error(`depCity mismatch: expected ${expectedDep}, got ${dep || '<empty>'}`);
+        }
+        if (arr !== context.toIata) {
+            throw new Error(`arrCity mismatch: expected ${context.toIata}, got ${arr || '<empty>'}`);
+        }
+        if (depDate !== context.date) {
+            throw new Error(`depDate mismatch: expected ${context.date}, got ${depDate || '<empty>'}`);
+        }
+        return;
+    }
+    if (!hostMatches(host, 'qunar.com')) {
+        throw new Error(`unexpected host: ${parsed.hostname}`);
+    }
+    const depDate = parsed.searchParams.get('searchDepartureTime');
+    if (depDate !== context.date) {
+        throw new Error(`searchDepartureTime mismatch: expected ${context.date}, got ${depDate || '<empty>'}`);
+    }
+    const fromCode = (parsed.searchParams.get('fromCode') || '').toUpperCase();
+    const toCode = (parsed.searchParams.get('toCode') || '').toUpperCase();
+    if (fromCode && fromCode !== context.fromIata) {
+        throw new Error(`fromCode mismatch: expected ${context.fromIata}, got ${fromCode}`);
+    }
+    if (toCode && toCode !== context.toIata) {
+        throw new Error(`toCode mismatch: expected ${context.toIata}, got ${toCode}`);
+    }
 }
 function parseCtrip(html) {
     const rows = [];
@@ -917,7 +1032,7 @@ async function fetchCtrip(context) {
     const { url } = buildPlatformUrl('ctrip', context);
     return attemptWithRetries([
         async () => {
-            await navigate(url);
+            await navigateFresh(url);
             await waitMs(6500);
             for (let retry = 0; retry < 4; retry += 1) {
                 const count = await getCount('.flight-item').catch(() => 0);
@@ -960,6 +1075,7 @@ async function fetchCtrip(context) {
                 }
             }
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('ctrip', meta, context);
             return {
                 method: 'result-url + lazy-load scroll + merged captures',
                 url: meta.url,
@@ -968,11 +1084,12 @@ async function fetchCtrip(context) {
             };
         },
         async () => {
-            await navigate(url);
+            await navigateFresh(url);
             await waitMs(3000);
             await snapshot({ fullPage: true, maxChars: 120000, maxRefs: 400, interactive: false, compact: false });
             const html = await getHtml('body', true);
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('ctrip', meta, context);
             return {
                 method: 'retry1 body-wide',
                 url: meta.url,
@@ -981,11 +1098,12 @@ async function fetchCtrip(context) {
             };
         },
         async () => {
-            await navigate(url);
+            await navigateFresh(url);
             await waitMs(5000);
             const html = await getHtml('body', true);
             const flights = parseCtrip(html);
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('ctrip', meta, context);
             return {
                 method: 'retry2 reload+body',
                 url: meta.url,
@@ -994,12 +1112,13 @@ async function fetchCtrip(context) {
             };
         },
         async () => {
-            await navigate('https://flights.ctrip.com/');
+            await navigateFresh('https://flights.ctrip.com/');
             await waitMs(4500);
             await navigate(url);
             await waitMs(7000);
             const html = await getHtml('body', true);
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('ctrip', meta, context);
             return {
                 method: 'retry3 home->result-url',
                 url: meta.url,
@@ -1013,10 +1132,11 @@ async function fetchTongcheng(context) {
     const { url } = buildPlatformUrl('tongcheng', context);
     return attemptWithRetries([
         async () => {
-            await navigate(url);
+            await navigateFresh(url);
             await waitMs(6500);
             const html = await getHtml('.dataListContainer', true).catch(async () => getHtml('body', true));
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('tongcheng', meta, context);
             return {
                 method: 'result-url + .dataListContainer',
                 url: meta.url,
@@ -1025,10 +1145,12 @@ async function fetchTongcheng(context) {
             };
         },
         async () => {
+            await navigateFresh(url);
             await waitMs(3000);
             await snapshot({ fullPage: true, maxChars: 120000, maxRefs: 400, interactive: false, compact: false });
             const html = await getHtml('body', true);
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('tongcheng', meta, context);
             return {
                 method: 'retry1 body-wide',
                 url: meta.url,
@@ -1037,10 +1159,11 @@ async function fetchTongcheng(context) {
             };
         },
         async () => {
-            await navigate(url);
+            await navigateFresh(url);
             await waitMs(5000);
             const html = await getHtml('body', true);
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('tongcheng', meta, context);
             return {
                 method: 'retry2 reload+body',
                 url: meta.url,
@@ -1054,10 +1177,11 @@ async function fetchFliggy(context) {
     const { url } = buildPlatformUrl('fliggy', context);
     return attemptWithRetries([
         async () => {
-            await navigate(url);
+            await navigateFresh(url);
             await waitMs(7000);
             const html = await getHtml('body', true);
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('fliggy', meta, context);
             return {
                 method: 'result-url + body parse',
                 url: meta.url,
@@ -1066,10 +1190,12 @@ async function fetchFliggy(context) {
             };
         },
         async () => {
+            await navigateFresh(url);
             await waitMs(3000);
             await snapshot({ fullPage: true, maxChars: 120000, maxRefs: 400, interactive: false, compact: false });
             const html = await getHtml('body', true);
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('fliggy', meta, context);
             return {
                 method: 'retry1 body-wide',
                 url: meta.url,
@@ -1078,12 +1204,13 @@ async function fetchFliggy(context) {
             };
         },
         async () => {
-            await navigate('https://www.fliggy.com/?tab=flight&_er_static=true');
+            await navigateFresh('https://www.fliggy.com/?tab=flight&_er_static=true');
             await waitMs(5000);
             await navigate(url);
             await waitMs(7000);
             const html = await getHtml('body', true);
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('fliggy', meta, context);
             return {
                 method: 'retry2 home->result-url',
                 url: meta.url,
@@ -1097,7 +1224,7 @@ async function fetchQunar(context) {
     const { url } = buildPlatformUrl('qunar', context);
     return attemptWithRetries([
         async () => {
-            await navigate(url);
+            await navigateFresh(url);
             await waitMs(7000);
             for (let retry = 0; retry < 4; retry += 1) {
                 const rowCount = await getCount('div.b-airfly').catch(() => 0);
@@ -1131,6 +1258,7 @@ async function fetchQunar(context) {
                 flights = flights.concat(parseQunar(html));
             }
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('qunar', meta, context);
             return {
                 method: 'result-url + m-airfly-lst (+all-pagers)',
                 url: meta.url,
@@ -1139,10 +1267,12 @@ async function fetchQunar(context) {
             };
         },
         async () => {
+            await navigateFresh(url);
             await waitMs(3000);
             await snapshot({ fullPage: true, maxChars: 120000, maxRefs: 400, interactive: false, compact: false });
             const html = await getHtml('body', true);
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('qunar', meta, context);
             return {
                 method: 'retry1 body-wide',
                 url: meta.url,
@@ -1151,10 +1281,11 @@ async function fetchQunar(context) {
             };
         },
         async () => {
-            await navigate(url);
+            await navigateFresh(url);
             await waitMs(5000);
             const html = await getHtml('body', true);
             const meta = await getPageMeta();
+            assertRouteAndDateFromMeta('qunar', meta, context);
             return {
                 method: 'retry2 reload+body',
                 url: meta.url,
@@ -1169,7 +1300,7 @@ async function fetchJd(context) {
     const arrInput = context.toCityZh || context.toCityName || context.toIata;
     return attemptWithRetries([
         async () => {
-            await navigate('https://jipiao.m.jd.com/');
+            await navigateFresh('https://jipiao.m.jd.com/');
             await waitMs(6000);
             let snap = await snapshot({ fullPage: true, maxChars: 30000 });
             try {
@@ -1258,7 +1389,7 @@ async function fetchJd(context) {
             };
         },
         async () => {
-            await navigate('https://jipiao.m.jd.com/flightList');
+            await navigateFresh('https://jipiao.m.jd.com/flightList');
             await waitMs(7000);
             const listSnapshot = await snapshot({ fullPage: true, maxChars: 38000 });
             const meta = await getPageMeta();
@@ -1319,7 +1450,7 @@ async function prepareResultPageForShot(platform, context) {
         }
         return warnings;
     }
-    await navigate(built.url);
+    await navigateFresh(built.url);
     const waitTime = platform === 'fliggy' ? 7000 :
         platform === 'ctrip' ? 6500 :
             platform === 'tongcheng' ? 6500 :
@@ -1611,6 +1742,7 @@ export function registerFlightCommands(program) {
         .option('--top <n>', 'Top N flights after sort/filter', '10')
         .option('--sort <mode>', 'Sort mode (only total_price_asc is supported)', 'total_price_asc')
         .option('--output <format>', 'Output format (only json is supported)', 'json')
+        .option('--allow-past-date', 'Allow querying past departure dates')
         .option('--evidence-dir <dir>', 'Capture platform screenshots to this directory')
         .option('--continue-on-error', 'Continue when one platform fails')
         .action(async (options) => {
@@ -1622,6 +1754,7 @@ export function registerFlightCommands(program) {
             const end = options.end.trim();
             const top = Number.parseInt(options.top, 10);
             const directOnly = options.directOnly === true;
+            const allowPastDate = options.allowPastDate === true;
             const continueOnError = options.continueOnError === true;
             const evidenceDir = typeof options.evidenceDir === 'string' ? options.evidenceDir.trim() : '';
             const captureEvidence = evidenceDir.length > 0;
@@ -1636,6 +1769,10 @@ export function registerFlightCommands(program) {
             }
             if (!isValidDate(date)) {
                 outputError(`Invalid --date value: ${options.date}`);
+                return;
+            }
+            if (!allowPastDate && isPastDate(date)) {
+                outputError(`--date ${date} is in the past (today: ${todayIsoDate()}). Use --allow-past-date to override.`);
                 return;
             }
             if (!isValidTime(start) || !isValidTime(end)) {
@@ -1736,6 +1873,7 @@ export function registerFlightCommands(program) {
                     start,
                     end,
                     direct_only: directOnly,
+                    allow_past_date: allowPastDate,
                     top,
                     sort: 'total_price_asc',
                     output: 'json',
