@@ -11,7 +11,7 @@ const envSchema = z.object({
   CODEX_APP_SERVER_CWD: z.string().default(process.cwd()),
   CODEX_HOME: z.string().optional(),
   TELEGRAM_MEDIA_PATH_POLICY: z.enum(['workspace_only', 'absolute_any', 'artifacts_only']).default('absolute_any'),
-  TELEGRAM_IMAGE_SEND_MODE: z.enum(['photo', 'document']).default('document'),
+  TELEGRAM_IMAGE_SEND_MODE: z.enum(['photo', 'document']).default('photo'),
   STATE_FILE: z.string().default(path.resolve(process.cwd(), 'artifacts/telegram-bot/state.json')),
   QUEUE_LIMIT: z.coerce.number().int().positive().default(50),
   MAX_TELEGRAM_MSG_LEN: z.coerce.number().int().min(200).max(4096).default(4096),

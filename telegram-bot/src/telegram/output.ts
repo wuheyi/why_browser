@@ -614,7 +614,7 @@ export async function sendRichOutput(
   logger: Logger,
   options: SendRichOutputOptions
 ): Promise<void> {
-  const payloadRaw = text.length > 0 ? text : '[empty output]';
+  const payloadRaw = text;
   const extractedFromText = extractMediaPathCandidates(payloadRaw);
   const extractedFromHints = (options.mediaPathHints ?? []).flatMap((hint) => extractMediaPathCandidates(hint));
   const extractedCandidates = mergeUniquePathCandidates(extractedFromText, extractedFromHints);
@@ -743,15 +743,12 @@ export async function sendRichOutput(
   let cleanedText = cleanTextAfterMediaExtraction(payloadRaw, knownPaths);
   const uniqueFailedFiles = Array.from(new Set(failedFiles));
   if (uniqueFailedFiles.length > 0) {
-    const failedMessage = `以下文件发送失败：${uniqueFailedFiles.join(', ')}`;
+    const failedMessage = '有媒体发送失败，请稍后重试。';
     cleanedText = cleanedText ? `${cleanedText}\n\n${failedMessage}` : failedMessage;
   }
 
-  if (cleanedText.length === 0) {
-    if (resolution.accepted.length > 0) {
-      return;
-    }
-    cleanedText = '[empty output]';
+  if (cleanedText.trim().length === 0) {
+    return;
   }
 
   await sendRawText(telegram, chatId, cleanedText, maxLen, logger, {
@@ -767,7 +764,11 @@ export async function sendRawText(
   logger: Logger,
   options?: SendRawTextOptions
 ): Promise<void> {
-  const payloadRaw = text.length > 0 ? text : '[empty output]';
+  const payloadRaw = text;
+  if (payloadRaw.trim().length === 0) {
+    logger.debug({ chatId }, 'skip empty telegram text');
+    return;
+  }
   const parseMode = options?.parseMode;
   const normalized = normalizeForTelegram(normalizeHtmlLikeToMarkdown(payloadRaw));
   const sourceLimit = parseMode === 'HTML'
