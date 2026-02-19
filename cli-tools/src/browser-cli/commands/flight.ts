@@ -2255,6 +2255,16 @@ export function registerFlightCommands(program: Command): void {
         let targetSelector: string | undefined = located.selector;
         let locateStrategy = located.strategy;
 
+        if (targetRef && located.matched_line) {
+          const matchedToken = normalizeFlightToken(located.matched_line);
+          if (!matchedToken.includes(flightNo)) {
+            warnings.push(
+              `[${platformInput}] snapshot ref ${targetRef} matched non-flight line; fallback to HTML row selector.`
+            );
+            targetRef = undefined;
+          }
+        }
+
         if (targetRef) {
           const scrolled = await scrollIntoView(targetRef)
             .then(() => true)
