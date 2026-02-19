@@ -869,7 +869,7 @@ function parseJdFromSnapshot(snapshotText: string): FlightResult[] {
   const lines = snapshotText.split('\n');
 
   for (const line of lines) {
-    const matched = line.match(/- generic "([^"]+)" \[ref=@e\d+\]/);
+    const matched = line.match(/- generic "([^"]+)"/);
     if (!matched) continue;
 
     const text = matched[1];
@@ -898,6 +898,64 @@ function parseJdFromSnapshot(snapshotText: string): FlightResult[] {
   }
 
   return dedupeFlights(rows);
+}
+
+function parseSnapshotFlightRows(snapshotText: string, platform: PlatformKey): FlightResult[] {
+  const rows: FlightResult[] = [];
+  const lines = snapshotText.split('\n');
+
+  for (const line of lines) {
+    const matched = line.match(/- (?:generic|link|button) "([^"]+)"/);
+    if (!matched) continue;
+
+    const text = matched[1].replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+
+    const flightNo = (text.match(/\b([A-Z0-9]{2}\d{3,4})\b/) || [])[1] || '';
+    if (!flightNo) continue;
+
+    const times = [...text.matchAll(/\b([01]\d|2[0-3]):([0-5]\d)\b/g)].map((item) => `${item[1]}:${item[2]}`);
+    if (times.length < 2) continue;
+
+    const priceMatches = [...text.matchAll(/¥\s*([0-9]{2,5}(?:\.\d+)?)/g)];
+    if (!priceMatches.length) continue;
+
+    const numericPrice = Number.parseFloat(priceMatches[priceMatches.length - 1][1]);
+    if (!Number.isFinite(numericPrice)) continue;
+
+    const airlineMatch =
+      text.match(/([\u4e00-\u9fffA-Za-z·｜\s]{1,20}?)([A-Z0-9]{2}\d{3,4})/) ||
+      text.match(/([^\s]{1,20}?)([A-Z0-9]{2}\d{3,4})/);
+    const airline = airlineMatch ? airlineMatch[1].replace(/已省\s*\d+|￥|¥/g, '').trim() : '';
+    const direct = !/(经停|中转|转机)/.test(text);
+
+    rows.push({
+      platform,
+      platform_name: PLATFORM_LABEL[platform],
+      airline,
+      flight_no: flightNo,
+      departure_time: times[0],
+      arrival_time: times[1],
+      price_tax_included: Math.round(numericPrice),
+      currency: 'CNY',
+      direct
+    });
+  }
+
+  return dedupeFlights(rows);
+}
+
+function isCtripSkeletonOnly(resultWrapperHtml: string): boolean {
+  if (!resultWrapperHtml.trim()) return false;
+  const fakeCount = (resultWrapperHtml.match(/fake-flight-summary/g) || []).length;
+  if (fakeCount < 2) return false;
+  return !/class="[^"]*flight-item/i.test(resultWrapperHtml);
+}
+
+function isLikelyJdEmptyList(snapshotText: string): boolean {
+  const hasBottomMarker = snapshotText.includes('已经到底了哦');
+  const hasFlightNo = /\b[A-Z0-9]{2}\d{3,4}\b/.test(snapshotText);
+  return hasBottomMarker && !hasFlightNo;
 }
 
 function findRefFromSnapshot(snapshotText: string, predicate: (line: string) => boolean): string | null {
@@ -1394,7 +1452,9 @@ async function attemptWithRetries(attempts: Array<() => Promise<AttemptResult>>)
         };
       }
 
-      lastError = 'No flights parsed';
+      if (!lastError) {
+        lastError = 'No flights parsed';
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       lastError = message;
@@ -1466,6 +1526,27 @@ async function fetchCtrip(context: RouteContext): Promise<FetchOutcome> {
         }
       }
 
+      if (!flights.length) {
+        const snapshotText = await snapshot({
+          fullPage: true,
+          maxChars: 220000,
+          maxRefs: 1200,
+          interactive: false,
+          compact: false,
+          depth: 12
+        }).catch(() => '');
+        if (snapshotText) {
+          flights = parseSnapshotFlightRows(snapshotText, 'ctrip');
+        }
+      }
+
+      if (!flights.length) {
+        const resultWrapperHtml = await getHtml('.result-wrapper', true).catch(() => '');
+        if (isCtripSkeletonOnly(resultWrapperHtml)) {
+          throw new Error('Ctrip result page stayed in skeleton loading state (likely anti-bot throttling)');
+        }
+      }
+
       const meta = await getPageMeta();
       assertRouteAndDateFromMeta('ctrip', meta, context);
       return {
@@ -1480,20 +1561,59 @@ async function fetchCtrip(context: RouteContext): Promise<FetchOutcome> {
       await waitMs(3000);
       await snapshot({ fullPage: true, maxChars: 120000, maxRefs: 400, interactive: false, compact: false });
       const html = await getHtml('body', true);
+      let flights = parseCtrip(html);
+      if (!flights.length) {
+        const snap = await snapshot({
+          fullPage: true,
+          maxChars: 220000,
+          maxRefs: 1200,
+          interactive: false,
+          compact: false,
+          depth: 12
+        }).catch(() => '');
+        if (snap) {
+          flights = parseSnapshotFlightRows(snap, 'ctrip');
+        }
+      }
+      if (!flights.length) {
+        const resultWrapperHtml = await getHtml('.result-wrapper', true).catch(() => '');
+        if (isCtripSkeletonOnly(resultWrapperHtml)) {
+          throw new Error('Ctrip result page stayed in skeleton loading state (likely anti-bot throttling)');
+        }
+      }
       const meta = await getPageMeta();
       assertRouteAndDateFromMeta('ctrip', meta, context);
       return {
         method: 'retry1 body-wide',
         url: meta.url,
         title: meta.title,
-        flights: parseCtrip(html)
+        flights
       };
     },
     async () => {
       await navigateFresh(url);
       await waitMs(5000);
       const html = await getHtml('body', true);
-      const flights = parseCtrip(html);
+      let flights = parseCtrip(html);
+      if (!flights.length) {
+        const snap = await snapshot({
+          fullPage: true,
+          maxChars: 220000,
+          maxRefs: 1200,
+          interactive: false,
+          compact: false,
+          depth: 12
+        }).catch(() => '');
+        if (snap) {
+          flights = parseSnapshotFlightRows(snap, 'ctrip');
+        }
+      }
+      if (!flights.length) {
+        const resultWrapperHtml = await getHtml('.result-wrapper', true).catch(() => '');
+        if (isCtripSkeletonOnly(resultWrapperHtml)) {
+          throw new Error('Ctrip result page stayed in skeleton loading state (likely anti-bot throttling)');
+        }
+      }
       const meta = await getPageMeta();
       assertRouteAndDateFromMeta('ctrip', meta, context);
       return {
@@ -1509,13 +1629,33 @@ async function fetchCtrip(context: RouteContext): Promise<FetchOutcome> {
       await navigate(url);
       await waitMs(7000);
       const html = await getHtml('body', true);
+      let flights = parseCtrip(html);
+      if (!flights.length) {
+        const snap = await snapshot({
+          fullPage: true,
+          maxChars: 220000,
+          maxRefs: 1200,
+          interactive: false,
+          compact: false,
+          depth: 12
+        }).catch(() => '');
+        if (snap) {
+          flights = parseSnapshotFlightRows(snap, 'ctrip');
+        }
+      }
+      if (!flights.length) {
+        const resultWrapperHtml = await getHtml('.result-wrapper', true).catch(() => '');
+        if (isCtripSkeletonOnly(resultWrapperHtml)) {
+          throw new Error('Ctrip result page stayed in skeleton loading state (likely anti-bot throttling)');
+        }
+      }
       const meta = await getPageMeta();
       assertRouteAndDateFromMeta('ctrip', meta, context);
       return {
         method: 'retry3 home->result-url',
         url: meta.url,
         title: meta.title,
-        flights: parseCtrip(html)
+        flights
       };
     }
   ]);
@@ -1703,61 +1843,89 @@ async function fetchJd(context: RouteContext): Promise<FetchOutcome> {
       await navigateFresh('https://jipiao.m.jd.com/');
       await waitMs(6000);
 
-      let snap = await snapshot({ fullPage: true, maxChars: 30000, maxRefs: 250 });
-      const homeRefs = pickJdHomeCityFieldRefs(snap);
-
-      const depTriggerRef = homeRefs.departureRef || 'e2';
+      let usedHomeSelectionFlow = true;
       try {
-        await click(depTriggerRef);
-      } catch {
-        const fallbackDepRef = findRefByGenericText(snap, (text) => normalizeComparableText(text) === normalizeComparableText(depInput));
-        if (!fallbackDepRef) throw new Error('JD departure field not found');
-        await click(fallbackDepRef);
-      }
-      await waitMs(1400);
-      await selectJdCity(depInput);
+        let snap = await snapshot({ fullPage: true, maxChars: 30000, maxRefs: 250 });
+        const homeRefs = pickJdHomeCityFieldRefs(snap);
 
-      snap = await snapshot({ fullPage: true, maxChars: 30000, maxRefs: 250 });
-      const arrivalRefs = pickJdHomeCityFieldRefs(snap);
-      const arrTriggerRef = arrivalRefs.arrivalRef || 'e4';
-      try {
-        await click(arrTriggerRef);
-      } catch {
-        const fallbackArrRef = findRefByGenericText(snap, (text) => normalizeComparableText(text) === normalizeComparableText(arrInput));
-        if (!fallbackArrRef) throw new Error('JD arrival field not found');
-        await click(fallbackArrRef);
-      }
-      await waitMs(1400);
-      await selectJdCity(arrInput);
-
-      snap = await snapshot({ fullPage: true, maxChars: 30000 });
-      const searchRef =
-        findRefFromSnapshot(snap, (line) => line.includes('button "飞机票查询"')) ||
-        'e10';
-      await click(searchRef);
-      await waitMs(8500);
-
-      snap = await snapshot({ fullPage: true, maxChars: 36000 });
-      const moreDateRef = findRefByGenericText(snap, (text) => text.includes('更多 日期') || text.includes('更多日期'));
-      if (moreDateRef) {
-        await click(moreDateRef);
-        await waitMs(2300);
-        const calendar = await snapshot({ fullPage: true, maxChars: 52000 });
-        const dateRef = pickJdDateRef(context.date, calendar);
-        if (dateRef) {
-          await click(dateRef);
-          await waitMs(8500);
+        const depTriggerRef = homeRefs.departureRef || 'e2';
+        try {
+          await click(depTriggerRef);
+        } catch {
+          const fallbackDepRef = findRefByGenericText(
+            snap,
+            (text) => normalizeComparableText(text) === normalizeComparableText(depInput)
+          );
+          if (!fallbackDepRef) throw new Error('JD departure field not found');
+          await click(fallbackDepRef);
         }
+        await waitMs(1400);
+        await selectJdCity(depInput);
+
+        snap = await snapshot({ fullPage: true, maxChars: 30000, maxRefs: 250 });
+        const arrivalRefs = pickJdHomeCityFieldRefs(snap);
+        const arrTriggerRef = arrivalRefs.arrivalRef || 'e4';
+        try {
+          await click(arrTriggerRef);
+        } catch {
+          const fallbackArrRef = findRefByGenericText(
+            snap,
+            (text) => normalizeComparableText(text) === normalizeComparableText(arrInput)
+          );
+          if (!fallbackArrRef) throw new Error('JD arrival field not found');
+          await click(fallbackArrRef);
+        }
+        await waitMs(1400);
+        await selectJdCity(arrInput);
+
+        snap = await snapshot({ fullPage: true, maxChars: 30000 });
+        const searchRef = findRefFromSnapshot(snap, (line) => line.includes('button "飞机票查询"')) || 'e10';
+        await click(searchRef);
+        await waitMs(8500);
+
+        snap = await snapshot({ fullPage: true, maxChars: 36000 });
+        const moreDateRef = findRefByGenericText(snap, (text) => text.includes('更多 日期') || text.includes('更多日期'));
+        if (moreDateRef) {
+          await click(moreDateRef);
+          await waitMs(2300);
+          const calendar = await snapshot({ fullPage: true, maxChars: 52000 });
+          const dateRef = pickJdDateRef(context.date, calendar);
+          if (dateRef) {
+            await click(dateRef);
+            await waitMs(8500);
+          }
+        }
+      } catch {
+        usedHomeSelectionFlow = false;
+        await navigateFresh('https://jipiao.m.jd.com/flightList');
+        await waitMs(8000);
       }
 
       const finalSnapshot = await snapshot({ fullPage: true, maxChars: 38000 });
       const meta = await getPageMeta();
       assertJdRoute(meta, context);
+      let flights = parseJdFromSnapshot(finalSnapshot);
+      if (!flights.length) {
+        const deepSnapshot = await snapshot({
+          fullPage: true,
+          maxChars: 220000,
+          maxRefs: 1200,
+          interactive: false,
+          compact: false,
+          depth: 12
+        }).catch(() => '');
+        if (deepSnapshot) {
+          flights = dedupeFlights([...parseJdFromSnapshot(deepSnapshot), ...parseSnapshotFlightRows(deepSnapshot, 'jd')]);
+          if (!flights.length && isLikelyJdEmptyList(deepSnapshot)) {
+            throw new Error('JD page reached end-of-list without flight rows (route state/filter likely mismatched)');
+          }
+        }
+      }
       return {
-        method: 'home city popup + flightList more-date',
+        method: usedHomeSelectionFlow ? 'home city popup + flightList more-date' : 'home flow fallback -> direct flightList',
         url: meta.url,
         title: meta.title,
-        flights: parseJdFromSnapshot(finalSnapshot)
+        flights
       };
     },
     async () => {
@@ -1770,9 +1938,11 @@ async function fetchJd(context: RouteContext): Promise<FetchOutcome> {
         compact: false
       });
       const meta = await getPageMeta();
-      const flights = parseJdFromSnapshot(broadSnapshot);
+      const flights = dedupeFlights([...parseJdFromSnapshot(broadSnapshot), ...parseSnapshotFlightRows(broadSnapshot, 'jd')]);
       if (flights.length > 0) {
         assertJdRoute(meta, context);
+      } else if (isLikelyJdEmptyList(broadSnapshot)) {
+        throw new Error('JD page reached end-of-list without flight rows (route state/filter likely mismatched)');
       }
       return {
         method: 'retry1 broad snapshot',
@@ -1784,11 +1954,20 @@ async function fetchJd(context: RouteContext): Promise<FetchOutcome> {
     async () => {
       await navigateFresh('https://jipiao.m.jd.com/flightList');
       await waitMs(7000);
-      const listSnapshot = await snapshot({ fullPage: true, maxChars: 38000 });
+      const listSnapshot = await snapshot({
+        fullPage: true,
+        maxChars: 220000,
+        maxRefs: 1200,
+        interactive: false,
+        compact: false,
+        depth: 12
+      });
       const meta = await getPageMeta();
-      const flights = parseJdFromSnapshot(listSnapshot);
+      const flights = dedupeFlights([...parseJdFromSnapshot(listSnapshot), ...parseSnapshotFlightRows(listSnapshot, 'jd')]);
       if (flights.length > 0) {
         assertJdRoute(meta, context);
+      } else if (isLikelyJdEmptyList(listSnapshot)) {
+        throw new Error('JD page reached end-of-list without flight rows (route state/filter likely mismatched)');
       }
       return {
         method: 'retry2 direct flightList parse',
