@@ -318,6 +318,7 @@ function looksLikeLocalPathToken(raw: string): boolean {
   if (!token) return false;
   if (/^(?:https?|tg):\/\//i.test(token)) return false;
   if (token.includes('://')) return false;
+  if (token.startsWith('//')) return false;
   if (!token.includes('/')) return false;
   if (token.includes('?') || token.includes('#')) return false;
   if (/[\[\]()<>{}]/.test(token)) return false;
@@ -635,7 +636,7 @@ export async function sendRichOutput(
     'telegram media extracted'
   );
 
-  const failedFiles = resolution.missingCandidates.map((item) => path.basename(item));
+  const failedFiles: string[] = [];
   if (resolution.missingCandidates.length > 0) {
     logger.warn(
       {
