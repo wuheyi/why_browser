@@ -18,11 +18,24 @@ export function registerScreenshotCommand(program) {
         .description('Capture screenshot of current page')
         .option('--full-page', 'Capture full-page long screenshot')
         .option('--scroll', 'Alias of --full-page (scrolling screenshot)')
+        .option('--scale <n>', 'Capture scale multiplier (e.g., 2 for clearer image)')
         .option('--output <path>', 'Write PNG file to path (e.g., artifacts/snap.png)')
         .action(async (options) => {
         try {
             const fullPage = options.fullPage === true || options.scroll === true;
-            const response = await executeCommand('screenshot', { fullPage });
+            let requestedScale;
+            if (typeof options.scale === 'string' && options.scale.trim().length > 0) {
+                const value = Number.parseFloat(options.scale);
+                if (!Number.isFinite(value) || value <= 0) {
+                    outputError('Invalid --scale value. It must be > 0.');
+                    return;
+                }
+                requestedScale = value;
+            }
+            const response = await executeCommand('screenshot', {
+                fullPage,
+                scale: requestedScale
+            });
             if (!response.success) {
                 outputError(response.error || 'Screenshot failed');
                 return;
@@ -42,6 +55,8 @@ export function registerScreenshotCommand(program) {
                     format: data.format || 'png',
                     method: data.method || 'unknown',
                     full_page: data.fullPage === true || fullPage,
+                    scale: typeof data.scale === 'number' ? data.scale : requestedScale || null,
+                    requested_scale: requestedScale || null,
                     content_size: data.contentSize,
                     warning: data.warning || null
                 });

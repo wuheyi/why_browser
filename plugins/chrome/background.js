@@ -524,6 +524,9 @@ async function captureTabScreenshotWithDebugger(tabId, options = {}) {
   }
 
   const fullPage = options.fullPage === true;
+  const requestedScaleValue = Number(options.scale);
+  const requestedScale =
+    Number.isFinite(requestedScaleValue) && requestedScaleValue > 0 ? requestedScaleValue : null;
   const target = { tabId };
   const protocolVersion = '1.3';
 
@@ -541,28 +544,62 @@ async function captureTabScreenshotWithDebugger(tabId, options = {}) {
       // no-op
     }
 
+    const metrics = await chrome.debugger.sendCommand(target, 'Page.getLayoutMetrics');
+    const cssContentSize = metrics?.cssContentSize || metrics?.contentSize || {};
+    const cssVisualViewport = metrics?.cssVisualViewport || metrics?.visualViewport || {};
+    const cssLayoutViewport = metrics?.cssLayoutViewport || metrics?.layoutViewport || {};
+
+    const contentWidth = Math.max(1, Math.ceil(cssContentSize.width || 0));
+    const contentHeight = Math.max(1, Math.ceil(cssContentSize.height || 0));
+    const viewportWidth = Math.max(1, Math.ceil(cssVisualViewport.clientWidth || cssLayoutViewport.clientWidth || 0));
+    const viewportHeight = Math.max(1, Math.ceil(cssVisualViewport.clientHeight || cssLayoutViewport.clientHeight || 0));
+    const viewportX = Math.max(0, Number(cssVisualViewport.pageX || 0));
+    const viewportY = Math.max(0, Number(cssVisualViewport.pageY || 0));
+
+    let devicePixelRatio = 1;
+    try {
+      const dprResult = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
+        expression: 'window.devicePixelRatio || 1',
+        returnByValue: true
+      });
+      const dprValue = Number(dprResult?.result?.value);
+      if (Number.isFinite(dprValue) && dprValue > 0) {
+        devicePixelRatio = dprValue;
+      }
+    } catch {
+      // Ignore Runtime.evaluate failures and fallback to 1x scale.
+    }
+
+    const clipWidth = fullPage ? contentWidth : viewportWidth;
+    const clipHeight = fullPage ? contentHeight : viewportHeight;
+    const clipX = fullPage ? 0 : viewportX;
+    const clipY = fullPage ? 0 : viewportY;
+
+    // Keep screenshot crisp on HiDPI displays while preventing oversized captures.
+    const MAX_CAPTURE_DIMENSION = 16384;
+    const MAX_SCALE = 3;
+    const maxScaleByWidth = MAX_CAPTURE_DIMENSION / Math.max(1, clipWidth);
+    const maxScaleByHeight = MAX_CAPTURE_DIMENSION / Math.max(1, clipHeight);
+    const defaultScale = Math.max(devicePixelRatio, 2);
+    const desiredScale = requestedScale || defaultScale;
+    const clipScale = Math.max(1, Math.min(desiredScale, MAX_SCALE, maxScaleByWidth, maxScaleByHeight));
+    const scale = Math.round(clipScale * 100) / 100;
+
     let captureOptions = {
       format: 'png',
-      fromSurface: true
+      fromSurface: true,
+      captureBeyondViewport: fullPage,
+      clip: {
+        x: clipX,
+        y: clipY,
+        width: clipWidth,
+        height: clipHeight,
+        scale
+      }
     };
     let contentSize = null;
     if (fullPage) {
-      const metrics = await chrome.debugger.sendCommand(target, 'Page.getLayoutMetrics');
-      const cssContentSize = metrics?.cssContentSize || metrics?.contentSize || {};
-      const width = Math.max(1, Math.ceil(cssContentSize.width || 0));
-      const height = Math.max(1, Math.ceil(cssContentSize.height || 0));
-      contentSize = { width, height };
-      captureOptions = {
-        ...captureOptions,
-        captureBeyondViewport: true,
-        clip: {
-          x: 0,
-          y: 0,
-          width,
-          height,
-          scale: 1
-        }
-      };
+      contentSize = { width: contentWidth, height: contentHeight };
     }
 
     const result = await chrome.debugger.sendCommand(target, 'Page.captureScreenshot', captureOptions);
@@ -578,7 +615,10 @@ async function captureTabScreenshotWithDebugger(tabId, options = {}) {
       format: 'png',
       method: fullPage ? 'debugger-fullpage' : 'debugger',
       fullPage,
-      contentSize
+      contentSize,
+      scale,
+      requestedScale: requestedScale || undefined,
+      devicePixelRatio
     };
   } catch (error) {
     return { success: false, error: `Debugger screenshot failed: ${error.message}` };
@@ -3218,9 +3258,14 @@ async function takeScreenshot(params) {
   if (!tab?.id) return { success: false, error: 'No active tab found' };
 
   const fullPage = params?.fullPage === true || params?.scroll === true;
+  const scaleValue = Number(params?.scale);
+  const requestedScale = Number.isFinite(scaleValue) && scaleValue > 0 ? scaleValue : undefined;
   
   let debuggerError = '';
-  const debuggerResult = await captureTabScreenshotWithDebugger(tab.id, { fullPage });
+  const debuggerResult = await captureTabScreenshotWithDebugger(tab.id, {
+    fullPage,
+    scale: requestedScale
+  });
   if (debuggerResult.success) {
     return debuggerResult;
   }
@@ -3234,11 +3279,14 @@ async function takeScreenshot(params) {
       format: 'png',
       method: 'captureVisibleTab',
       fullPage: false,
+      scale: 1,
       warning: fullPage
         ? (debuggerError
           ? `Full-page screenshot fallback to viewport: ${debuggerError}`
           : 'Full-page screenshot fallback to viewport.')
-        : (debuggerError || undefined)
+        : (requestedScale && requestedScale > 1
+          ? `Requested scale ${requestedScale} ignored in captureVisibleTab fallback. ${debuggerError || ''}`.trim()
+          : (debuggerError || undefined))
     };
   } catch (error) {
     const fallbackError = error instanceof Error ? error.message : String(error);

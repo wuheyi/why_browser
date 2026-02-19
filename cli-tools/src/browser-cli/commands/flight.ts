@@ -135,6 +135,15 @@ interface SnapshotOptions {
   fullPage?: boolean;
 }
 
+interface ScreenshotCaptureData {
+  dataUrl: string;
+  method?: string;
+  warning?: string;
+  scale?: number;
+  requestedScale?: number;
+  devicePixelRatio?: number;
+}
+
 interface FlightRefMatch {
   ref: string;
   line: string;
@@ -614,13 +623,26 @@ async function snapshot(options: SnapshotOptions = {}): Promise<string> {
   return typeof data.snapshot === 'string' ? data.snapshot : '';
 }
 
-async function takeScreenshotDataUrl(fullPage = false): Promise<string> {
-  const data = await runBrowserAction('screenshot', { fullPage });
+async function takeScreenshotData(fullPage = false, scale?: number): Promise<ScreenshotCaptureData> {
+  const payload: Record<string, unknown> = { fullPage };
+  if (typeof scale === 'number' && Number.isFinite(scale) && scale > 0) {
+    payload.scale = scale;
+  }
+
+  const data = await runBrowserAction('screenshot', payload);
   const value = data.dataUrl;
   if (typeof value !== 'string' || !value.startsWith('data:image/')) {
     throw new Error('Screenshot dataUrl missing in response');
   }
-  return value;
+
+  return {
+    dataUrl: value,
+    method: typeof data.method === 'string' ? data.method : undefined,
+    warning: typeof data.warning === 'string' ? data.warning : undefined,
+    scale: typeof data.scale === 'number' ? data.scale : undefined,
+    requestedScale: typeof data.requestedScale === 'number' ? data.requestedScale : undefined,
+    devicePixelRatio: typeof data.devicePixelRatio === 'number' ? data.devicePixelRatio : undefined
+  };
 }
 
 function decodeScreenshotDataUrl(dataUrl: string): Buffer {
@@ -2158,6 +2180,7 @@ export function registerFlightCommands(program: Command): void {
     .option('--date <YYYY-MM-DD>', 'Departure date (optional with --from --to to auto-open result page)')
     .option('--output <path>', 'Output PNG path')
     .option('--full-page', 'Capture full-page screenshot')
+    .option('--scale <n>', 'Capture scale multiplier (default: 2 for clearer images)', '2')
     .option('--wait-ms <ms>', 'Wait time after scrolling before screenshot', '900')
     .option('--max-scrolls <n>', 'Viewport scan rounds when full snapshots cannot locate target', '20')
     .option('--scroll-step <px>', 'Scroll pixels per viewport scan round', '900')
@@ -2169,6 +2192,7 @@ export function registerFlightCommands(program: Command): void {
       date?: string;
       output?: string;
       fullPage?: boolean;
+      scale: string;
       waitMs: string;
       maxScrolls: string;
       scrollStep: string;
@@ -2187,10 +2211,15 @@ export function registerFlightCommands(program: Command): void {
         const flightNo = normalizeFlightToken(options.flightNo);
 
         const waitAfterMs = Number.parseInt(options.waitMs, 10);
+        const screenshotScale = Number.parseFloat(options.scale);
         const maxScrolls = Number.parseInt(options.maxScrolls, 10);
         const scrollStep = Number.parseInt(options.scrollStep, 10);
         if (!Number.isFinite(waitAfterMs) || waitAfterMs < 0) {
           outputError('Invalid --wait-ms value. It must be >= 0.');
+          return;
+        }
+        if (!Number.isFinite(screenshotScale) || screenshotScale <= 0) {
+          outputError('Invalid --scale value. It must be > 0.');
           return;
         }
         if (!Number.isFinite(maxScrolls) || maxScrolls <= 0) {
@@ -2309,14 +2338,14 @@ export function registerFlightCommands(program: Command): void {
         }
         await waitMs(220);
 
-        const imageDataUrl = await takeScreenshotDataUrl(options.fullPage === true);
+        const screenshotData = await takeScreenshotData(options.fullPage === true, screenshotScale);
         const outputPath = path.resolve(
           typeof options.output === 'string' && options.output.trim().length > 0
             ? options.output.trim()
             : path.join('artifacts', 'reports', 'evidence', `${platformInput}-${safePathToken(flightNo)}-${Date.now()}.png`)
         );
         await mkdir(path.dirname(outputPath), { recursive: true });
-        await writeFile(outputPath, decodeScreenshotDataUrl(imageDataUrl));
+        await writeFile(outputPath, decodeScreenshotDataUrl(screenshotData.dataUrl));
 
         const meta = await getPageMeta();
         const visibleAfterScroll =
@@ -2347,7 +2376,9 @@ export function registerFlightCommands(program: Command): void {
             visible_after_scroll: visibleAfterScroll
           },
           screenshot: {
-            path: outputPath
+            path: outputPath,
+            scale: screenshotData.scale || screenshotScale,
+            method: screenshotData.method || null
           },
           page: {
             url: meta.url,
@@ -2491,7 +2522,7 @@ export function registerFlightCommands(program: Command): void {
                   warnings.push('[fliggy] notify popup may still be visible before screenshot.');
                 }
               }
-              const dataUrl = await takeScreenshotDataUrl(true);
+              const screenshotData = await takeScreenshotData(true);
               const filename = [
                 safePathToken(from),
                 safePathToken(to),
@@ -2500,7 +2531,7 @@ export function registerFlightCommands(program: Command): void {
                 'result'
               ].join('-') + '.png';
               const screenshotPath = path.join(evidenceRoot, filename);
-              await writeFile(screenshotPath, decodeScreenshotDataUrl(dataUrl));
+              await writeFile(screenshotPath, decodeScreenshotDataUrl(screenshotData.dataUrl));
               proof.screenshot_path = screenshotPath;
             } catch (error) {
               const message = error instanceof Error ? error.message : String(error);
