@@ -201,6 +201,47 @@ function isValidTime(value) {
     const [hours, minutes] = value.split(':').map((part) => Number.parseInt(part, 10));
     return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
 }
+function parsePassengerCount(value, flagName) {
+    const trimmed = value.trim();
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 0) {
+        throw new Error(`Invalid ${flagName} value: ${value}. Use non-negative integers and pass counts separately, e.g. --adults 1 --children 1 --infants 0.`);
+    }
+    return parsed;
+}
+function parsePassengerMix(options) {
+    const adults = parsePassengerCount(options.adults, '--adults');
+    const children = parsePassengerCount(options.children, '--children');
+    const infants = parsePassengerCount(options.infants, '--infants');
+    const total = adults + children + infants;
+    if (total <= 0) {
+        throw new Error('At least one passenger is required. Set --adults/--children/--infants so total > 0.');
+    }
+    if (infants > adults) {
+        throw new Error('--infants cannot be greater than --adults.');
+    }
+    return { adults, children, infants, total };
+}
+function estimateTotalPriceTaxIncluded(basePrice, passengerMix) {
+    return Math.round(basePrice * passengerMix.total);
+}
+function toResultWithPricing(row, passengerMix) {
+    const estimatedTotal = estimateTotalPriceTaxIncluded(row.price_tax_included, passengerMix);
+    return {
+        ...row,
+        estimated_total_price_tax_included: estimatedTotal,
+        passenger_pricing: {
+            adults: passengerMix.adults,
+            children: passengerMix.children,
+            infants: passengerMix.infants,
+            total_passengers: passengerMix.total,
+            unit_price_tax_included: row.price_tax_included,
+            estimated_total_price_tax_included: estimatedTotal,
+            currency: row.currency,
+            estimation_model: 'base_fare_x_passenger_count'
+        }
+    };
+}
 function toMinutes(value) {
     if (!isValidTime(value))
         return -1;
@@ -552,13 +593,18 @@ function assertRouteAndDateFromMeta(platform, meta, context) {
 }
 function parseCtrip(html) {
     const rows = [];
-    const segments = sliceByToken(html, 'class="flight-item');
+    const cleanedHtml = html
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ');
+    const segments = sliceByToken(cleanedHtml, 'class="flight-item');
     for (const segment of segments) {
         const flightNo = (segment.match(/\b([A-Z0-9]{2}\d{3,4})\b/) || [])[1] || '';
         const times = [...segment.matchAll(/class="time[^"]*">(\d{2}:\d{2})/g)].map((match) => match[1]);
-        const price = Number((segment.match(/<dfn>¥<\/dfn>\s*(\d+)/) || [])[1]) ||
-            Number((segment.match(/class="price[^"]*"[^>]*>[\s\S]{0,120}?<dfn>¥<\/dfn>\s*(\d+)/) || [])[1]) ||
-            Number((segment.match(/¥\s*(\d{2,5})/) || [])[1]);
+        const priceCandidates = [
+            ...[...segment.matchAll(/<dfn>¥<\/dfn>\s*(\d{2,5})/g)].map((match) => Number(match[1])),
+            ...[...segment.matchAll(/¥\s*(\d{2,5})/g)].map((match) => Number(match[1]))
+        ].filter((value) => Number.isFinite(value) && value > 0);
+        const price = pickLikelyTicketPrice(priceCandidates);
         const airline = (segment.match(/airlineName[^>]*>([^<]+)/) || [])[1] ||
             (segment.match(/alt="([^"]+)"/) || [])[1] ||
             '';
@@ -578,6 +624,18 @@ function parseCtrip(html) {
         }
     }
     return dedupeFlights(rows);
+}
+function pickLikelyTicketPrice(candidates) {
+    const values = candidates.filter((value) => Number.isFinite(value) && value > 0);
+    if (!values.length)
+        return Number.NaN;
+    const last = values[values.length - 1];
+    const max = Math.max(...values);
+    // Ctrip rows may include tax/service fragments like "¥50"; prefer the full fare when mixed with normal fares.
+    if (last < 100 && max >= 300) {
+        return max;
+    }
+    return last;
 }
 function parseTongcheng(html) {
     const rows = [];
@@ -1211,7 +1269,7 @@ async function locateFlightFromSnapshot(platform, flightNo, maxScrolls, scrollSt
         attempts
     };
 }
-function filterFlights(rows, start, end, directOnly, top) {
+function filterFlights(rows, start, end, directOnly, top, passengerMix) {
     const filtered = rows.filter((row) => {
         if (directOnly && !row.direct)
             return false;
@@ -1219,7 +1277,13 @@ function filterFlights(rows, start, end, directOnly, top) {
             return false;
         return Number.isFinite(row.price_tax_included);
     });
-    filtered.sort((a, b) => a.price_tax_included - b.price_tax_included);
+    filtered.sort((a, b) => {
+        const totalDiff = estimateTotalPriceTaxIncluded(a.price_tax_included, passengerMix) -
+            estimateTotalPriceTaxIncluded(b.price_tax_included, passengerMix);
+        if (totalDiff !== 0)
+            return totalDiff;
+        return a.price_tax_included - b.price_tax_included;
+    });
     return filtered.slice(0, top);
 }
 async function attemptWithRetries(attempts) {
@@ -1291,10 +1355,12 @@ async function fetchCtrip(context) {
             const collectRows = async () => {
                 const listHtml = await getHtml('.flight-list', true).catch(() => '');
                 const bodyHtml = await getHtml('body', true).catch(() => '');
-                if (listHtml)
+                if (listHtml) {
                     mergedRows.push(...parseCtrip(listHtml));
-                if (bodyHtml)
+                }
+                else if (bodyHtml) {
                     mergedRows.push(...parseCtrip(bodyHtml));
+                }
             };
             await collectRows();
             let previousCount = await getCount('.flight-item').catch(() => 0);
@@ -2118,6 +2184,9 @@ export function registerFlightCommands(program) {
         .option('--platform <platform>', 'qunar | jd | ctrip | tongcheng | fliggy | all', 'all')
         .option('--start <HH:mm>', 'Departure time window start', '00:00')
         .option('--end <HH:mm>', 'Departure time window end', '23:59')
+        .option('--adults <n>', 'Adult passengers (default: 1)', '1')
+        .option('--children <n>', 'Child passengers (default: 0)', '0')
+        .option('--infants <n>', 'Infant passengers (default: 0)', '0')
         .option('--direct-only', 'Only keep direct flights')
         .option('--top <n>', 'Top N flights after sort/filter', '10')
         .option('--sort <mode>', 'Sort mode (only total_price_asc is supported)', 'total_price_asc')
@@ -2133,6 +2202,11 @@ export function registerFlightCommands(program) {
             const start = options.start.trim();
             const end = options.end.trim();
             const top = Number.parseInt(options.top, 10);
+            const passengerMix = parsePassengerMix({
+                adults: options.adults,
+                children: options.children,
+                infants: options.infants
+            });
             const directOnly = options.directOnly === true;
             const allowPastDate = options.allowPastDate === true;
             const continueOnError = options.continueOnError === true;
@@ -2187,6 +2261,9 @@ export function registerFlightCommands(program) {
             if (!context.toCityZh) {
                 warnings.push(`No Chinese city alias found for ${to}; fallbacks may reduce platform accuracy.`);
             }
+            if (passengerMix.children > 0 || passengerMix.infants > 0) {
+                warnings.push('Child/infant fares are estimated with the same displayed base fare as adults. Final payable may vary by platform fare rules.');
+            }
             const mergedFlights = [];
             const platformStatus = {};
             const platformResultUrls = {};
@@ -2196,7 +2273,7 @@ export function registerFlightCommands(program) {
                 platformResultUrls[platform] = urlHints.url;
                 warnings.push(...urlHints.warnings.map((item) => `[${platform}] ${item}`));
                 const outcome = await fetchPlatform(platform, context);
-                const qualifiedFlights = filterFlights(outcome.flights, start, end, directOnly, outcome.flights.length || 1_000_000).length;
+                const qualifiedFlights = filterFlights(outcome.flights, start, end, directOnly, outcome.flights.length || 1_000_000, passengerMix).length;
                 platformStatus[platform] = toPlatformStatus(platform, outcome, qualifiedFlights);
                 if (captureEvidence) {
                     const proof = {
@@ -2243,7 +2320,8 @@ export function registerFlightCommands(program) {
                     }
                 }
             }
-            const finalResults = filterFlights(dedupeFlights(mergedFlights), start, end, directOnly, top);
+            const finalResults = filterFlights(dedupeFlights(mergedFlights), start, end, directOnly, top, passengerMix);
+            const resultsWithPricing = finalResults.map((row) => toResultWithPricing(row, passengerMix));
             outputSuccess({
                 query: {
                     platform: options.platform,
@@ -2252,15 +2330,20 @@ export function registerFlightCommands(program) {
                     date,
                     start,
                     end,
+                    adults: passengerMix.adults,
+                    children: passengerMix.children,
+                    infants: passengerMix.infants,
+                    total_passengers: passengerMix.total,
                     direct_only: directOnly,
                     allow_past_date: allowPastDate,
                     top,
                     sort: 'total_price_asc',
                     output: 'json',
+                    estimation_model: 'base_fare_x_passenger_count',
                     evidence_dir: captureEvidence ? evidenceRoot : null,
                     continue_on_error: continueOnError
                 },
-                results: finalResults,
+                results: resultsWithPricing,
                 platform_result_urls: platformResultUrls,
                 platform_status: platformStatus,
                 evidence: captureEvidence ? evidence : undefined,

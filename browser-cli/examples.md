@@ -322,7 +322,18 @@ browser-cli flight query \
   --output json \
   --continue-on-error
 
-# 5) 常见 jq 查看方式
+# 5) 指定乘机人（示例：一大一小）
+browser-cli flight query \
+  --platform all \
+  --from INC --to HGH --date 2026-02-25 \
+  --start 11:00 --end 14:00 \
+  --adults 1 --children 1 --infants 0 \
+  --top 10 \
+  --sort total_price_asc \
+  --output json \
+  --continue-on-error
+
+# 6) 常见 jq 查看方式
 browser-cli flight query --platform all --from HGH --to INC --date 2026-02-21 \
   --start 06:00 --end 09:00 --direct-only --top 10 --sort total_price_asc --output json \
   --continue-on-error | jq '.data.results'
