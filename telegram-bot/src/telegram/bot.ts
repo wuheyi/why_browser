@@ -54,6 +54,27 @@ function formatFailureReason(reason?: string): string {
   return `${trimmed.slice(0, 120)}...`;
 }
 
+function formatUsageLimitMessage(reason?: string): string | null {
+  if (!reason) return null;
+  const trimmed = reason.trim();
+  if (!/usage limit/i.test(trimmed)) {
+    return null;
+  }
+
+  const retryAtMatch = trimmed.match(/try again at (.+?)(?:[.!?]|$)/i);
+  const retryInMatch = trimmed.match(/try again in (.+?)(?:[.!?]|$)/i);
+  const retryHint = retryAtMatch?.[1] ?? retryInMatch?.[1] ?? null;
+
+  const lines = [
+    '任务执行失败：当前账号调用额度已用尽。'
+  ];
+  if (retryHint) {
+    lines.push(`可重试时间：${retryHint}`);
+  }
+  lines.push('处理方式：1) 等待额度恢复后重试；2) 切换到有额度的 API Key。');
+  return lines.join('\n');
+}
+
 function resolveCompletedRawOutput(
   result: TurnExecutionResult,
   fallbackOutput: string
@@ -359,11 +380,50 @@ export class TelegramFlightBot {
     return created.conversationId;
   }
 
+  private async resolveConversationForJob(chatId: number, conversationId: string): Promise<string> {
+    try {
+      await this.appServer.ensureConversationReady(conversationId);
+      await this.appServer.ensureConversationListener(conversationId);
+      return conversationId;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.includes('Conversation not found')) {
+        throw error;
+      }
+
+      const created = await this.appServer.sessionNew();
+      await this.appServer.ensureConversationListener(created.conversationId);
+      await this.sessionManager.setActiveConversation(chatId, created.conversationId);
+      await this.sessionManager.setActiveSession(chatId, created.conversationId);
+
+      this.logger.warn(
+        {
+          chatId,
+          staleConversationId: conversationId,
+          replacementConversationId: created.conversationId
+        },
+        'active conversation not found; recreated automatically'
+      );
+      return created.conversationId;
+    }
+  }
+
   private async runJob(telegram: Telegram, job: Job): Promise<void> {
     const stopTyping = this.startTypingIndicator(telegram, job.chatId);
     try {
+      const activeConversationId = await this.resolveConversationForJob(job.chatId, job.conversationId);
+      if (activeConversationId !== job.conversationId) {
+        await sendRawText(
+          telegram,
+          job.chatId,
+          '检测到历史会话已失效，已自动创建新会话继续处理。',
+          this.config.maxTelegramMsgLen,
+          this.logger
+        );
+      }
+
       this.jobQueue.bindCurrentCanceler(async () => {
-        await this.appServer.turnAbort(job.conversationId);
+        await this.appServer.turnAbort(activeConversationId);
       });
 
       const health = await runBrowserHealthCheck(
@@ -383,9 +443,6 @@ export class TelegramFlightBot {
         );
         throw new Error(health.message);
       }
-
-      await this.appServer.ensureConversationReady(job.conversationId);
-      await this.appServer.ensureConversationListener(job.conversationId);
 
       let lastAgentSnapshot = '';
       const mediaPathHints = new Set<string>();
@@ -417,7 +474,7 @@ export class TelegramFlightBot {
             this.logger.error(
               {
                 chatId: job.chatId,
-                conversationId: job.conversationId,
+                conversationId: activeConversationId,
                 error: error instanceof Error ? error.message : String(error)
               },
               'failed to forward intermediate agent message'
@@ -460,7 +517,7 @@ export class TelegramFlightBot {
               this.logger.info(
                 {
                   chatId: job.chatId,
-                  conversationId: job.conversationId,
+                  conversationId: activeConversationId,
                   outputLength: message.length,
                   codexRawOutput: message
                 },
@@ -482,9 +539,9 @@ export class TelegramFlightBot {
         }
       };
 
-      await this.appServer.turnCreate(job.conversationId, job.userText);
+      await this.appServer.turnCreate(activeConversationId, job.userText);
       const result = await this.appServer.waitForTurnResult(
-        job.conversationId,
+        activeConversationId,
         this.config.turnTimeoutMs,
         onTurnEvent
       );
@@ -611,6 +668,11 @@ export class TelegramFlightBot {
         return;
       }
       case 'failed': {
+        const usageLimitMessage = formatUsageLimitMessage(result.reason ?? '');
+        if (usageLimitMessage) {
+          await sendRawText(telegram, chatId, usageLimitMessage, this.config.maxTelegramMsgLen, this.logger);
+          return;
+        }
         const message = `任务执行失败：${formatFailureReason(result.reason ?? 'unknown error')}`;
         await sendRawText(telegram, chatId, message, this.config.maxTelegramMsgLen, this.logger);
         return;

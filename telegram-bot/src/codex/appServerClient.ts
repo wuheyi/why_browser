@@ -333,7 +333,11 @@ export class AppServerClient extends EventEmitter {
     this.pending.delete(response.id);
 
     if (response.error) {
-      pending.reject(new Error(`app-server error (${response.error.code}): ${response.error.message}`));
+      pending.reject(
+        new Error(
+          `app-server error (${response.error.code}): ${response.error.message} (method=${pending.method}, id=${response.id})`
+        )
+      );
       return;
     }
 
@@ -350,6 +354,24 @@ export class AppServerClient extends EventEmitter {
 
     if ((method === 'execCommandApproval' || method === 'applyPatchApproval') && ('id' in message)) {
       this.handleApprovalRequest(method, message);
+      return;
+    }
+
+    if (
+      (method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval')
+      && ('id' in message)
+    ) {
+      this.handleV2ApprovalRequest(method, message);
+      return;
+    }
+
+    if (method === 'item/tool/requestUserInput' && ('id' in message)) {
+      this.handleToolRequestUserInput(message);
+      return;
+    }
+
+    if (method === 'item/tool/call' && ('id' in message)) {
+      this.handleDynamicToolCall(message);
       return;
     }
 
@@ -424,6 +446,66 @@ export class AppServerClient extends EventEmitter {
     }
   }
 
+  private handleV2ApprovalRequest(method: string, message: Record<string, unknown>): void {
+    const requestId = message.id as string | number;
+    const params = isObject(message.params) ? message.params : {};
+    const conversationId = typeof params.threadId === 'string' ? params.threadId : '';
+
+    this.emit('approval-requested', {
+      method,
+      requestId,
+      conversationId
+    } satisfies ApprovalRequest);
+
+    try {
+      this.sendPayload({
+        jsonrpc: '2.0',
+        id: requestId,
+        result: {
+          decision: 'decline'
+        }
+      });
+    } catch (error) {
+      this.logger.error({ error, method, requestId }, 'failed to deny v2 approval request');
+    }
+  }
+
+  private handleToolRequestUserInput(message: Record<string, unknown>): void {
+    const requestId = message.id as string | number;
+    try {
+      this.sendPayload({
+        jsonrpc: '2.0',
+        id: requestId,
+        result: {
+          answers: {}
+        }
+      });
+    } catch (error) {
+      this.logger.error({ error, requestId }, 'failed to auto-respond requestUserInput');
+    }
+  }
+
+  private handleDynamicToolCall(message: Record<string, unknown>): void {
+    const requestId = message.id as string | number;
+    try {
+      this.sendPayload({
+        jsonrpc: '2.0',
+        id: requestId,
+        result: {
+          success: false,
+          contentItems: [
+            {
+              type: 'inputText',
+              text: 'Dynamic tool calls are not supported in this Telegram bot client.'
+            }
+          ]
+        }
+      });
+    } catch (error) {
+      this.logger.error({ error, requestId }, 'failed to respond dynamic tool call');
+    }
+  }
+
   async createConversation(): Promise<NewConversationResponse> {
     const response = await this.request<NewConversationResponse>('newConversation', {
       model: this.defaultModel,
@@ -447,7 +529,8 @@ export class AppServerClient extends EventEmitter {
   async listConversations(cursor: string | null = null, pageSize: number | null = 50): Promise<ListConversationsResponse> {
     return this.request<ListConversationsResponse>('listConversations', {
       pageSize,
-      cursor
+      cursor,
+      modelProviders: null
     });
   }
 
@@ -509,7 +592,8 @@ export class AppServerClient extends EventEmitter {
         {
           type: 'text',
           data: {
-            text
+            text,
+            text_elements: []
           }
         }
       ]
@@ -517,25 +601,49 @@ export class AppServerClient extends EventEmitter {
   }
 
   async sendUserTurn(conversationId: string, text: string): Promise<void> {
-    await this.request<Record<string, never>>('sendUserTurn', {
+    const baseParams = {
       conversationId,
       items: [
         {
           type: 'text',
           data: {
-            text
+            text,
+            text_elements: []
           }
         }
       ],
       cwd: this.cwd,
       approvalPolicy: 'never',
-      sandboxPolicy: {
-        mode: 'danger-full-access'
-      },
       model: this.defaultModel,
       effort: null,
-      summary: 'auto'
-    });
+      summary: 'auto',
+      outputSchema: null
+    } as const;
+
+    try {
+      await this.request<Record<string, never>>('sendUserTurn', {
+        ...baseParams,
+        sandboxPolicy: {
+          mode: 'danger-full-access'
+        }
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const shouldRetryWithType =
+        message.includes('missing field `type`')
+        || message.includes('Invalid request (method=sendUserTurn');
+
+      if (!shouldRetryWithType) {
+        throw error;
+      }
+
+      await this.request<Record<string, never>>('sendUserTurn', {
+        ...baseParams,
+        sandboxPolicy: {
+          type: 'danger-full-access'
+        }
+      });
+    }
   }
 
   async interruptConversation(conversationId: string): Promise<{ abortReason: string }> {
@@ -549,7 +657,8 @@ export class AppServerClient extends EventEmitter {
     if (existing) return existing;
 
     const created = await this.request<ConversationListenerResponse>('addConversationListener', {
-      conversationId
+      conversationId,
+      experimentalRawEvents: false
     });
 
     this.conversationSubscriptions.set(conversationId, created.subscriptionId);
