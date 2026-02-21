@@ -195,7 +195,6 @@ Execute predefined scripts for common tasks (limited by CSP, no arbitrary code e
 - `--from` / `--to`: IATA code, e.g. `HGH`, `INC`
 - `--date`: `YYYY-MM-DD`
 - `--start` / `--end`: departure time window, `HH:mm`
-- `--adults` / `--children` / `--infants`: passenger mix (default `1/0/0`, i.e. one adult when omitted)
 - `--direct-only`: keep only direct flights
 - `--top`: output top N after sorting/filtering
 - `--sort`: currently fixed to `total_price_asc`
@@ -224,8 +223,7 @@ Behavior notes:
 
 `flight query` returns a JSON object with these top-level fields:
 - `query`: normalized input parameters
-- `results`: merged and sorted flights (by passenger-mix `estimated_total_price_tax_included` asc)
-  each row includes `passenger_pricing` and `estimated_total_price_tax_included`
+- `results`: merged and sorted flights (by `price_tax_included` asc)
 - `platform_result_urls`: direct result-page URL hints for each queried platform
 - `platform_status`: per-platform attempts, parse count, qualified count, last url/title
 - `evidence` (optional): screenshot path/error and final page metadata per platform when `--evidence-dir` is set

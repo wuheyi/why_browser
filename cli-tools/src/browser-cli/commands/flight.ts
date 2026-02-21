@@ -65,29 +65,6 @@ interface FlightResult {
   direct: boolean;
 }
 
-interface PassengerMix {
-  adults: number;
-  children: number;
-  infants: number;
-  total: number;
-}
-
-interface PassengerPricingDetail {
-  adults: number;
-  children: number;
-  infants: number;
-  total_passengers: number;
-  unit_price_tax_included: number;
-  estimated_total_price_tax_included: number;
-  currency: 'CNY';
-  estimation_model: 'base_fare_x_passenger_count';
-}
-
-interface FlightResultWithPricing extends FlightResult {
-  estimated_total_price_tax_included: number;
-  passenger_pricing: PassengerPricingDetail;
-}
-
 interface AttemptLog {
   attempt: number;
   ok: boolean;
@@ -380,55 +357,6 @@ function isValidTime(value: string): boolean {
   if (!/^\d{2}:\d{2}$/.test(value)) return false;
   const [hours, minutes] = value.split(':').map((part) => Number.parseInt(part, 10));
   return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
-}
-
-function parsePassengerCount(value: string, flagName: '--adults' | '--children' | '--infants'): number {
-  const trimmed = value.trim();
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 0) {
-    throw new Error(
-      `Invalid ${flagName} value: ${value}. Use non-negative integers and pass counts separately, e.g. --adults 1 --children 1 --infants 0.`
-    );
-  }
-  return parsed;
-}
-
-function parsePassengerMix(options: { adults: string; children: string; infants: string }): PassengerMix {
-  const adults = parsePassengerCount(options.adults, '--adults');
-  const children = parsePassengerCount(options.children, '--children');
-  const infants = parsePassengerCount(options.infants, '--infants');
-  const total = adults + children + infants;
-
-  if (total <= 0) {
-    throw new Error('At least one passenger is required. Set --adults/--children/--infants so total > 0.');
-  }
-  if (infants > adults) {
-    throw new Error('--infants cannot be greater than --adults.');
-  }
-
-  return { adults, children, infants, total };
-}
-
-function estimateTotalPriceTaxIncluded(basePrice: number, passengerMix: PassengerMix): number {
-  return Math.round(basePrice * passengerMix.total);
-}
-
-function toResultWithPricing(row: FlightResult, passengerMix: PassengerMix): FlightResultWithPricing {
-  const estimatedTotal = estimateTotalPriceTaxIncluded(row.price_tax_included, passengerMix);
-  return {
-    ...row,
-    estimated_total_price_tax_included: estimatedTotal,
-    passenger_pricing: {
-      adults: passengerMix.adults,
-      children: passengerMix.children,
-      infants: passengerMix.infants,
-      total_passengers: passengerMix.total,
-      unit_price_tax_included: row.price_tax_included,
-      estimated_total_price_tax_included: estimatedTotal,
-      currency: row.currency,
-      estimation_model: 'base_fare_x_passenger_count'
-    }
-  };
 }
 
 function toMinutes(value: string): number {
@@ -1591,8 +1519,7 @@ function filterFlights(
   start: string,
   end: string,
   directOnly: boolean,
-  top: number,
-  passengerMix: PassengerMix
+  top: number
 ): FlightResult[] {
   const filtered = rows.filter((row) => {
     if (directOnly && !row.direct) return false;
@@ -1600,13 +1527,7 @@ function filterFlights(
     return Number.isFinite(row.price_tax_included);
   });
 
-  filtered.sort((a, b) => {
-    const totalDiff =
-      estimateTotalPriceTaxIncluded(a.price_tax_included, passengerMix) -
-      estimateTotalPriceTaxIncluded(b.price_tax_included, passengerMix);
-    if (totalDiff !== 0) return totalDiff;
-    return a.price_tax_included - b.price_tax_included;
-  });
+  filtered.sort((a, b) => a.price_tax_included - b.price_tax_included);
   return filtered.slice(0, top);
 }
 
@@ -2587,9 +2508,6 @@ export function registerFlightCommands(program: Command): void {
     .option('--platform <platform>', 'qunar | jd | ctrip | tongcheng | fliggy | all', 'all')
     .option('--start <HH:mm>', 'Departure time window start', '00:00')
     .option('--end <HH:mm>', 'Departure time window end', '23:59')
-    .option('--adults <n>', 'Adult passengers (default: 1)', '1')
-    .option('--children <n>', 'Child passengers (default: 0)', '0')
-    .option('--infants <n>', 'Infant passengers (default: 0)', '0')
     .option('--direct-only', 'Only keep direct flights')
     .option('--top <n>', 'Top N flights after sort/filter', '10')
     .option('--sort <mode>', 'Sort mode (only total_price_asc is supported)', 'total_price_asc')
@@ -2604,9 +2522,6 @@ export function registerFlightCommands(program: Command): void {
       platform: string;
       start: string;
       end: string;
-      adults: string;
-      children: string;
-      infants: string;
       directOnly?: boolean;
       top: string;
       sort: string;
@@ -2622,11 +2537,6 @@ export function registerFlightCommands(program: Command): void {
         const start = options.start.trim();
         const end = options.end.trim();
         const top = Number.parseInt(options.top, 10);
-        const passengerMix = parsePassengerMix({
-          adults: options.adults,
-          children: options.children,
-          infants: options.infants
-        });
         const directOnly = options.directOnly === true;
         const allowPastDate = options.allowPastDate === true;
         const continueOnError = options.continueOnError === true;
@@ -2684,11 +2594,6 @@ export function registerFlightCommands(program: Command): void {
         if (!context.toCityZh) {
           warnings.push(`No Chinese city alias found for ${to}; fallbacks may reduce platform accuracy.`);
         }
-        if (passengerMix.children > 0 || passengerMix.infants > 0) {
-          warnings.push(
-            'Child/infant fares are estimated with the same displayed base fare as adults. Final payable may vary by platform fare rules.'
-          );
-        }
 
         const mergedFlights: FlightResult[] = [];
         const platformStatus: Partial<Record<PlatformKey, PlatformStatus>> = {};
@@ -2706,8 +2611,7 @@ export function registerFlightCommands(program: Command): void {
             start,
             end,
             directOnly,
-            outcome.flights.length || 1_000_000,
-            passengerMix
+            outcome.flights.length || 1_000_000
           ).length;
 
           platformStatus[platform] = toPlatformStatus(platform, outcome, qualifiedFlights);
@@ -2761,10 +2665,8 @@ export function registerFlightCommands(program: Command): void {
           start,
           end,
           directOnly,
-          top,
-          passengerMix
+          top
         );
-        const resultsWithPricing = finalResults.map((row) => toResultWithPricing(row, passengerMix));
 
         outputSuccess({
           query: {
@@ -2774,20 +2676,15 @@ export function registerFlightCommands(program: Command): void {
             date,
             start,
             end,
-            adults: passengerMix.adults,
-            children: passengerMix.children,
-            infants: passengerMix.infants,
-            total_passengers: passengerMix.total,
             direct_only: directOnly,
             allow_past_date: allowPastDate,
             top,
             sort: 'total_price_asc',
             output: 'json',
-            estimation_model: 'base_fare_x_passenger_count',
             evidence_dir: captureEvidence ? evidenceRoot : null,
             continue_on_error: continueOnError
           },
-          results: resultsWithPricing,
+          results: finalResults,
           platform_result_urls: platformResultUrls,
           platform_status: platformStatus,
           evidence: captureEvidence ? evidence : undefined,
