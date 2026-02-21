@@ -696,6 +696,53 @@ function parseJdFromSnapshot(snapshotText) {
     }
     return dedupeFlights(rows);
 }
+function parseJdFromHtml(html) {
+    const rows = [];
+    if (!html.trim())
+        return rows;
+    const segments = html.match(/<table[\s\S]*?<\/table>/g) || [];
+    for (const segment of segments) {
+        if (!/(J_line|J_FlightListPrice|flight-item-tr|订票)/.test(segment))
+            continue;
+        const text = stripTags(segment).replace(/\s+/g, ' ').trim();
+        if (!text)
+            continue;
+        const flightNo = (text.match(/\b([A-Z0-9]{2}\d{3,4})\b/) || [])[1] || '';
+        if (!flightNo)
+            continue;
+        const times = [...text.matchAll(/\b(\d{2}:\d{2})\b/g)].map((item) => item[1]);
+        if (times.length < 2)
+            continue;
+        const price = Number((segment.match(/class="J_FlightListPrice">(\d+)</) || [])[1]) ||
+            Number((text.match(/¥\s*([0-9]{2,5}(?:\.\d+)?)/) || [])[1]);
+        if (!Number.isFinite(price))
+            continue;
+        const airlineRaw = (segment.match(/class="J_line[^"]*"[^>]*>([^<]+)</) || [])[1] ||
+            (text.match(/([\u4e00-\u9fffA-Za-z·\s]{1,20}?)([A-Z0-9]{2}\d{3,4})/) || [])[1] ||
+            '';
+        const airline = airlineRaw.replace(/\s+/g, ' ').replace(flightNo, '').trim();
+        const direct = !/(经停|中转|转机|停留\d+小时|转机时间)/.test(text);
+        rows.push({
+            platform: 'jd',
+            platform_name: PLATFORM_LABEL.jd,
+            airline,
+            flight_no: flightNo,
+            departure_time: times[0],
+            arrival_time: times[1],
+            price_tax_included: Math.round(price),
+            currency: 'CNY',
+            direct
+        });
+    }
+    return dedupeFlights(rows);
+}
+function collectJdFlights(snapshotText, html) {
+    return dedupeFlights([
+        ...parseJdFromSnapshot(snapshotText),
+        ...parseSnapshotFlightRows(snapshotText, 'jd'),
+        ...parseJdFromHtml(html)
+    ]);
+}
 function parseSnapshotFlightRows(snapshotText, platform) {
     const rows = [];
     const lines = snapshotText.split('\n');
@@ -846,23 +893,39 @@ function pickCityResultRef(snapshotText, cityName) {
     return null;
 }
 function pickJdDateRef(date, snapshotText) {
-    const day = Number.parseInt(date.slice(-2), 10);
-    if (!Number.isFinite(day))
+    const month = Number.parseInt(date.slice(5, 7), 10);
+    const day = Number.parseInt(date.slice(8, 10), 10);
+    if (!Number.isFinite(month) || !Number.isFinite(day))
         return null;
-    const dayToken = String(day);
+    const targetMonth = String(month).padStart(2, '0');
+    const targetDay = String(day).padStart(2, '0');
+    let fallbackRef = null;
     const lines = snapshotText.split('\n');
     for (const line of lines) {
         const matched = line.match(/- generic "([^"]+)" \[ref=@(e\d+)\]/);
         if (!matched)
             continue;
         const text = matched[1].trim();
+        const compact = text.replace(/\s+/g, '');
+        const normalizedMonthDay = compact.replace(/[./]/g, '-');
         if (line.includes('[nth='))
             continue;
-        if (text === dayToken || text.endsWith(` ${dayToken}`) || text.includes(`休 ${dayToken}`)) {
+        // Prefer exact month-day when present in text (e.g., "03-26", "3月26日").
+        if (normalizedMonthDay.includes(`${targetMonth}-${targetDay}`) || compact.includes(`${month}月${day}`)) {
             return matched[2];
         }
+        // If line contains an explicit month-day, and it's not the target month/day, skip day fallback.
+        if (/\b\d{1,2}[-/.]\d{1,2}\b/.test(normalizedMonthDay) || /\d{1,2}月\d{1,2}日?/.test(compact)) {
+            continue;
+        }
+        // Calendar/day-strip entries may contain lunar labels and prices, e.g. "初十 26 ¥1091".
+        // Extract standalone 1-2 digit day tokens (ignore time-like HH:mm).
+        const dayTokens = [...text.matchAll(/(?:^|[^\d:])([1-9]|[12]\d|3[01])(?=$|[^\d:])/g)].map((item) => Number.parseInt(item[1], 10));
+        if (dayTokens.includes(day) && !fallbackRef) {
+            fallbackRef = matched[2];
+        }
     }
-    return null;
+    return fallbackRef;
 }
 async function snapshotJdCityPanel(maxAttempts = 8) {
     let lastSnapshot = '';
@@ -1600,26 +1663,36 @@ async function fetchJd(context) {
                 await waitMs(8500);
                 snap = await snapshot({ fullPage: true, maxChars: 36000 });
                 const moreDateRef = findRefByGenericText(snap, (text) => text.includes('更多 日期') || text.includes('更多日期'));
-                if (moreDateRef) {
-                    await click(moreDateRef);
-                    await waitMs(2300);
-                    const calendar = await snapshot({ fullPage: true, maxChars: 52000 });
-                    const dateRef = pickJdDateRef(context.date, calendar);
-                    if (dateRef) {
-                        await click(dateRef);
-                        await waitMs(8500);
-                    }
+                if (!moreDateRef) {
+                    throw new Error(`JD date picker trigger not found for ${context.date}`);
+                }
+                await click(moreDateRef);
+                await waitMs(2300);
+                const calendar = await snapshot({ fullPage: true, maxChars: 180000, maxRefs: 900 });
+                const dateRef = pickJdDateRef(context.date, calendar);
+                if (!dateRef) {
+                    throw new Error(`JD date option not found for ${context.date}`);
+                }
+                await click(dateRef);
+                await waitMs(8500);
+                const verifyDateSnapshot = await snapshot({ fullPage: true, maxChars: 60000, maxRefs: 300 });
+                if (!pickJdDateRef(context.date, verifyDateSnapshot)) {
+                    throw new Error(`JD date mismatch after selection: expected ${context.date}`);
                 }
             }
-            catch {
+            catch (error) {
+                if (error instanceof Error && error.message.startsWith('JD date')) {
+                    throw error;
+                }
                 usedHomeSelectionFlow = false;
                 await navigateFresh('https://jipiao.m.jd.com/flightList');
                 await waitMs(8000);
             }
             const finalSnapshot = await snapshot({ fullPage: true, maxChars: 38000 });
+            const finalHtml = await getHtml('body', true).catch(() => '');
             const meta = await getPageMeta();
             assertJdRoute(meta, context);
-            let flights = parseJdFromSnapshot(finalSnapshot);
+            let flights = collectJdFlights(finalSnapshot, finalHtml);
             if (!flights.length) {
                 const deepSnapshot = await snapshot({
                     fullPage: true,
@@ -1629,8 +1702,9 @@ async function fetchJd(context) {
                     compact: false,
                     depth: 12
                 }).catch(() => '');
+                const deepHtml = await getHtml('body', true).catch(() => '');
                 if (deepSnapshot) {
-                    flights = dedupeFlights([...parseJdFromSnapshot(deepSnapshot), ...parseSnapshotFlightRows(deepSnapshot, 'jd')]);
+                    flights = collectJdFlights(deepSnapshot, deepHtml);
                     if (!flights.length && isLikelyJdEmptyList(deepSnapshot)) {
                         throw new Error('JD page reached end-of-list without flight rows (route state/filter likely mismatched)');
                     }
@@ -1652,8 +1726,9 @@ async function fetchJd(context) {
                 interactive: false,
                 compact: false
             });
+            const broadHtml = await getHtml('body', true).catch(() => '');
             const meta = await getPageMeta();
-            const flights = dedupeFlights([...parseJdFromSnapshot(broadSnapshot), ...parseSnapshotFlightRows(broadSnapshot, 'jd')]);
+            const flights = collectJdFlights(broadSnapshot, broadHtml);
             if (flights.length > 0) {
                 assertJdRoute(meta, context);
             }
@@ -1678,8 +1753,9 @@ async function fetchJd(context) {
                 compact: false,
                 depth: 12
             });
+            const listHtml = await getHtml('body', true).catch(() => '');
             const meta = await getPageMeta();
-            const flights = dedupeFlights([...parseJdFromSnapshot(listSnapshot), ...parseSnapshotFlightRows(listSnapshot, 'jd')]);
+            const flights = collectJdFlights(listSnapshot, listHtml);
             if (flights.length > 0) {
                 assertJdRoute(meta, context);
             }
