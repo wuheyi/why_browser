@@ -1,19 +1,20 @@
 # browser-cli
 
-浏览器 DOM 自动化命令行工具，通过 Chrome 扩展实现浏览器控制。
+浏览器 DOM 自动化命令行工具。默认通过独立的 Why Browser 控制网页，旧的 Chrome 扩展控制链路仍可作为高级模式使用。
 
 ## 架构
 
 ```
-┌─────────────┐      HTTP       ┌─────────────────┐    WebSocket    ┌──────────────────┐
-│ browser-cli │ ──────────────> │  Daemon Server  │ <────────────── │ Chrome Extension │
-│   (CLI)     │   Port 19223    │  (Node.js)      │   Port 19222    │   (Browser)      │
+┌─────────────┐      HTTP       ┌─────────────────┐      HTTP       ┌──────────────────┐
+│ browser-cli │ ──────────────> │  Daemon Server  │ ──────────────> │   Why Browser    │
+│   (CLI)     │   Port 19223    │  (Node.js)      │   Port 19224    │   (Electron)     │
 └─────────────┘                 └─────────────────┘                 └──────────────────┘
 ```
 
 - **CLI**: 命令行工具，发送命令到守护进程
-- **Daemon Server**: 后台服务，桥接 CLI 和浏览器扩展
-- **Chrome Extension**: 在浏览器中执行实际的 DOM 操作
+- **Daemon Server**: 后台服务，桥接 CLI 和浏览器 backend
+- **Why Browser**: 独立 Electron 浏览器，默认执行 DOM、输入和截图操作
+- **Chrome Extension**: 旧 backend，可通过 `--backend extension` 使用
 
 ## 安装
 
@@ -33,7 +34,20 @@ npm run build
 npm link
 ```
 
-### 2. 安装 Chrome 扩展
+### 2. 安装 Why Browser 依赖
+
+```bash
+cd ../agent-browser
+npm install
+```
+
+如果 Electron 二进制下载慢，可使用镜像：
+
+```bash
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node node_modules/electron/install.js
+```
+
+### 3. 可选：安装 Chrome 扩展旧 backend
 
 1. 打开 Chrome 浏览器，访问 `chrome://extensions/`
 2. 开启右上角的「开发者模式」
@@ -44,11 +58,11 @@ npm link
 ## 快速开始
 
 ```bash
-# 1. 启动守护进程
-browser-cli server start
+# 1. 启动 Why Browser
+browser-cli agent start --url https://example.com
 
-# 2. 检查状态（确认扩展已连接）
-browser-cli server status
+# 2. 检查状态
+browser-cli agent status
 
 # 3. 导航到网页
 browser-cli navigate https://example.com
@@ -74,11 +88,32 @@ browser-cli click @e1
 
 | 命令 | 说明 |
 |------|------|
-| `server start` | 启动守护进程（后台运行） |
+| `agent start` | 启动守护进程和独立 Why Browser |
+| `agent stop` | 停止守护进程和 Why Browser |
+| `agent status` | 检查 Why Browser 状态 |
+| `agent pause` | 暂停 Why Browser 执行 |
+| `agent resume` | 恢复 Why Browser 执行 |
+| `agent takeover` | 暂停 AI 并交给用户接管当前页面 |
+| `agent takeover-status` | 给外部 agent/skill 读取用户接管状态 |
+| `agent notify` | 外部 agent 判断需要用户处理后通知 Why Browser |
+| `agent handoff` | 用户完成后交还给 AI |
+| `server start` | 启动守护进程（默认 `agent-browser` backend） |
+| `server start --backend extension` | 启动旧 Chrome 扩展 backend |
 | `server start -f` | 前台启动（用于调试） |
 | `server stop` | 停止守护进程 |
-| `server status` | 检查守护进程状态和扩展连接 |
+| `server status` | 检查守护进程和 backend 状态 |
 | `server restart` | 重启守护进程 |
+
+外部 agent 判断当前页面需要人工操作时，使用 `agent notify` 发起用户接管；用户完成后点击浏览器里的继续按钮，skill 再轮询 `agent takeover-status` 判断是否可以继续：
+
+```bash
+browser-cli agent notify \
+  --type user_action_required \
+  --title "需要用户处理" \
+  --message "请在 Why Browser 当前页面完成操作，完成后点击继续"
+
+browser-cli agent takeover-status
+```
 
 ### 页面导航
 

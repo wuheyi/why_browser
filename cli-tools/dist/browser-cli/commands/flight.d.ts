@@ -1,6 +1,2 @@
-/**
- * Flight helper commands
- */
-import { Command } from 'commander';
-export declare function registerFlightCommands(program: Command): void;
+export { registerFlightCommands } from './flight/index.js';
 //# sourceMappingURL=flight.d.ts.map

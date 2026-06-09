@@ -68,10 +68,15 @@ export async function runBrowserHealthCheck(
       };
     }
 
-    if (data.extensionConnected !== true) {
+    const backend = typeof data.backend === 'string' ? data.backend : 'extension';
+    const runtimeConnected = data.runtimeConnected === true || data.extensionConnected === true;
+
+    if (!runtimeConnected) {
       return {
         ok: false,
-        message: 'Chrome extension is not connected. Please reload extension and refresh a page.'
+        message: backend === 'agent-browser'
+          ? 'Agent browser is not connected. Start with: browser-cli agent start'
+          : 'Chrome extension is not connected. Please reload extension and refresh a page.'
       };
     }
 

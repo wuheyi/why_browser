@@ -40,7 +40,7 @@ Copy `.env.example` and set values:
 ## Run
 
 ```bash
-cd /Users/aisha/Documents/code/browser-use-cli/telegram-bot
+cd /Users/wuheyi/Documents/code/browser-use-cli/telegram-bot
 npm install
 npm run build
 npm run start
@@ -49,7 +49,7 @@ npm run start
 ## Global CLI Install
 
 ```bash
-cd /Users/aisha/Documents/code/browser-use-cli/telegram-bot
+cd /Users/wuheyi/Documents/code/browser-use-cli/telegram-bot
 npm install
 npm run build
 npm link

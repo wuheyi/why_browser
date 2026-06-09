@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const WORKDIR = '/Users/aisha/Documents/code/browser-use-cli';
+const WORKDIR = path.resolve(__dirname, '..');
 const ARTIFACT_DIR = path.join(WORKDIR, 'artifacts', 'flight_tasks');
 
 const INPUTS = {
