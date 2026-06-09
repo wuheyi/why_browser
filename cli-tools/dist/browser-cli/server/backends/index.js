@@ -14,6 +14,7 @@ export function defaultDaemonOptions() {
             initialUrl: process.env.BROWSER_CLI_AGENT_URL || undefined,
             ephemeral: process.env.BROWSER_CLI_AGENT_EPHEMERAL === '1',
             agentBrowserDir: process.env.BROWSER_CLI_AGENT_BROWSER_DIR || undefined,
+            agentBrowserApp: process.env.BROWSER_CLI_AGENT_BROWSER_APP || undefined,
             controlToken: process.env.BROWSER_CLI_AGENT_CONTROL_TOKEN || undefined
         }
     };
@@ -24,5 +25,6 @@ export function createBackend(options) {
     return new AgentBrowserBackend(options.agent);
 }
 export { AGENT_BROWSER_PORT } from './agentBrowser.js';
+export { resolveAgentBrowserLaunchTarget } from './agentBrowser.js';
 export { EXTENSION_PORT } from './extension.js';
 //# sourceMappingURL=index.js.map

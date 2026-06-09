@@ -9,6 +9,8 @@ import type { AgentBrowserBackendOptions, BrowserBackend, BrowserBackendStatus }
 
 export const AGENT_BROWSER_PORT = 19224;
 const USER_CLOSED_REASON = 'Why Browser was closed by user';
+const APP_BUNDLE_NAME = 'Why Browser.app';
+const APP_EXECUTABLE_NAME = 'Why Browser';
 
 interface AgentResponse {
   success: boolean;
@@ -16,6 +18,25 @@ interface AgentResponse {
   error?: string;
   statusCode?: number;
 }
+
+interface ResolveAgentBrowserLaunchTargetOptions {
+  agentBrowserDir?: string;
+  agentBrowserApp?: string;
+  installedAppPaths?: string[];
+  devDir?: string;
+  platform?: NodeJS.Platform;
+}
+
+export type AgentBrowserLaunchTarget =
+  | {
+      kind: 'installed-app';
+      appPath: string;
+      executable: string;
+    }
+  | {
+      kind: 'dev-dir';
+      appDir: string;
+    };
 
 export function isCleanAgentBrowserExit(code: number | null, signal: NodeJS.Signals | null): boolean {
   return code === 0 && signal === null;
@@ -77,6 +98,76 @@ function defaultAgentBrowserDir(): string {
   return path.resolve(here, '..', '..', '..', '..', '..', 'agent-browser');
 }
 
+function appExecutablePath(appPath: string): string {
+  const resolved = path.resolve(appPath);
+  if (resolved.endsWith('.app')) {
+    return path.join(resolved, 'Contents', 'MacOS', APP_EXECUTABLE_NAME);
+  }
+  return resolved;
+}
+
+function fileExists(file: string): boolean {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function devInstallError(appDir: string): string | null {
+  if (!fs.existsSync(path.join(appDir, 'package.json'))) {
+    return `Agent browser app not found at ${appDir}`;
+  }
+  if (!fs.existsSync(path.join(appDir, 'node_modules', '.bin', 'electron'))) {
+    return `Agent browser dependencies are missing. Run: cd ${appDir} && npm install`;
+  }
+  return null;
+}
+
+function defaultInstalledAppPaths(platform: NodeJS.Platform = process.platform): string[] {
+  if (platform !== 'darwin') return [];
+  return [
+    path.join('/Applications', APP_BUNDLE_NAME),
+    path.join(os.homedir(), 'Applications', APP_BUNDLE_NAME)
+  ];
+}
+
+export function resolveAgentBrowserLaunchTarget(
+  options: ResolveAgentBrowserLaunchTargetOptions = {}
+): AgentBrowserLaunchTarget {
+  const explicitApp = options.agentBrowserApp || process.env.BROWSER_CLI_AGENT_BROWSER_APP;
+  if (explicitApp) {
+    const executable = appExecutablePath(explicitApp);
+    if (!fileExists(executable)) {
+      throw new Error(`Why Browser app executable not found at ${executable}`);
+    }
+    return { kind: 'installed-app', appPath: path.resolve(explicitApp), executable };
+  }
+
+  const explicitDir = options.agentBrowserDir || process.env.BROWSER_CLI_AGENT_BROWSER_DIR;
+  if (explicitDir) {
+    const appDir = path.resolve(explicitDir);
+    const error = devInstallError(appDir);
+    if (error) throw new Error(error);
+    return { kind: 'dev-dir', appDir };
+  }
+
+  const installedAppPaths = options.installedAppPaths || defaultInstalledAppPaths(options.platform);
+  for (const appPath of installedAppPaths) {
+    const executable = appExecutablePath(appPath);
+    if (fileExists(executable)) {
+      return { kind: 'installed-app', appPath: path.resolve(appPath), executable };
+    }
+  }
+
+  const appDir = options.devDir || defaultAgentBrowserDir();
+  const error = devInstallError(appDir);
+  if (!error) return { kind: 'dev-dir', appDir };
+
+  const expectedApps = installedAppPaths.length > 0 ? installedAppPaths.join(' or ') : APP_BUNDLE_NAME;
+  throw new Error(`Why Browser app not found. Install it to ${expectedApps}, or set BROWSER_CLI_AGENT_BROWSER_DIR for a development checkout. ${error}`);
+}
+
 function agentBrowserRoot(): string {
   return path.join(os.homedir(), '.browser-use-cli', 'agent-browser');
 }
@@ -118,15 +209,6 @@ export class AgentBrowserBackend implements BrowserBackend {
     return requestJson(this.options.controlPort, reqPath, method, body, timeout, this.controlToken);
   }
 
-  private validateInstall(appDir: string): void {
-    if (!fs.existsSync(path.join(appDir, 'package.json'))) {
-      throw new Error(`Agent browser app not found at ${appDir}`);
-    }
-    if (!fs.existsSync(path.join(appDir, 'node_modules', '.bin', 'electron'))) {
-      throw new Error(`Agent browser dependencies are missing. Run: cd ${appDir} && npm install`);
-    }
-  }
-
   private openLogFd(): number {
     const file = agentBrowserLogFile();
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -141,16 +223,16 @@ export class AgentBrowserBackend implements BrowserBackend {
     if (this.launching) return this.launching;
 
     this.launching = (async () => {
-      const appDir = this.options.agentBrowserDir || process.env.BROWSER_CLI_AGENT_BROWSER_DIR || defaultAgentBrowserDir();
-      this.validateInstall(appDir);
+      const launchTarget = resolveAgentBrowserLaunchTarget({
+        agentBrowserDir: this.options.agentBrowserDir,
+        agentBrowserApp: this.options.agentBrowserApp
+      });
 
       this.userClosed = false;
       if (reason !== 'initial') this.restartCount += 1;
       await this.killChild();
 
-      const args = [
-        'start',
-        '--',
+      const appArgs = [
         '--control-port',
         String(this.options.controlPort),
         '--profile',
@@ -158,12 +240,15 @@ export class AgentBrowserBackend implements BrowserBackend {
         '--control-token',
         this.controlToken
       ];
-      if (this.options.initialUrl) args.push('--url', this.options.initialUrl);
-      if (this.options.ephemeral === true) args.push('--ephemeral');
+      if (this.options.initialUrl) appArgs.push('--url', this.options.initialUrl);
+      if (this.options.ephemeral === true) appArgs.push('--ephemeral');
 
       const log = this.openLogFd();
-      const child = spawn('npm', args, {
-        cwd: appDir,
+      const command = launchTarget.kind === 'installed-app' ? launchTarget.executable : 'npm';
+      const args = launchTarget.kind === 'installed-app' ? appArgs : ['start', '--', ...appArgs];
+      fs.writeSync(this.logFd ?? log, `[daemon] launch target=${launchTarget.kind === 'installed-app' ? launchTarget.appPath : launchTarget.appDir}\n`);
+      const child = spawn(command, args, {
+        cwd: launchTarget.kind === 'installed-app' ? path.dirname(launchTarget.executable) : launchTarget.appDir,
         detached: true,
         stdio: ['ignore', log, log],
         env: {

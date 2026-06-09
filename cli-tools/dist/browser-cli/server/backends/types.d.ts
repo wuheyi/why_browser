@@ -38,6 +38,7 @@ export interface AgentBrowserBackendOptions {
     initialUrl?: string;
     ephemeral?: boolean;
     agentBrowserDir?: string;
+    agentBrowserApp?: string;
     controlToken?: string;
 }
 export interface BrowserDaemonOptions {

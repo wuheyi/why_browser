@@ -1,6 +1,22 @@
 import type { AgentBrowserBackendOptions, BrowserBackend, BrowserBackendStatus } from './types.js';
 export declare const AGENT_BROWSER_PORT = 19224;
+interface ResolveAgentBrowserLaunchTargetOptions {
+    agentBrowserDir?: string;
+    agentBrowserApp?: string;
+    installedAppPaths?: string[];
+    devDir?: string;
+    platform?: NodeJS.Platform;
+}
+export type AgentBrowserLaunchTarget = {
+    kind: 'installed-app';
+    appPath: string;
+    executable: string;
+} | {
+    kind: 'dev-dir';
+    appDir: string;
+};
 export declare function isCleanAgentBrowserExit(code: number | null, signal: NodeJS.Signals | null): boolean;
+export declare function resolveAgentBrowserLaunchTarget(options?: ResolveAgentBrowserLaunchTargetOptions): AgentBrowserLaunchTarget;
 export declare class AgentBrowserBackend implements BrowserBackend {
     readonly name: "agent-browser";
     private readonly options;
@@ -17,7 +33,6 @@ export declare class AgentBrowserBackend implements BrowserBackend {
     constructor(options: AgentBrowserBackendOptions);
     start(): Promise<void>;
     private request;
-    private validateInstall;
     private openLogFd;
     private launchBrowser;
     private markUserClosed;
@@ -29,4 +44,5 @@ export declare class AgentBrowserBackend implements BrowserBackend {
     getStatus(): Promise<BrowserBackendStatus>;
     stop(): Promise<void>;
 }
+export {};
 //# sourceMappingURL=agentBrowser.d.ts.map

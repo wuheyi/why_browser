@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { BrowserDaemon } from '../server/daemon.js';
-import { AGENT_BROWSER_PORT, normalizeBackendName } from '../server/backends/index.js';
+import { AGENT_BROWSER_PORT, normalizeBackendName, resolveAgentBrowserLaunchTarget } from '../server/backends/index.js';
 import { getDaemonStatus } from '../websocket/client.js';
 import { outputSuccess, outputError } from '../utils/output.js';
 const PID_FILE = path.join(os.tmpdir(), 'browser-cli-daemon.pid');
@@ -38,7 +38,9 @@ function daemonOptionsFromStartOptions(options) {
             controlPort,
             profile: options.profile || 'agent-default',
             initialUrl: options.url,
-            ephemeral: options.ephemeral === true
+            ephemeral: options.ephemeral === true,
+            agentBrowserApp: process.env.BROWSER_CLI_AGENT_BROWSER_APP || undefined,
+            agentBrowserDir: process.env.BROWSER_CLI_AGENT_BROWSER_DIR || undefined
         }
     };
 }
@@ -54,19 +56,18 @@ function daemonEnv(options) {
         BROWSER_CLI_AGENT_CONTROL_TOKEN: resolved.agent.controlToken || crypto.randomBytes(18).toString('hex')
     };
 }
-function defaultAgentBrowserDir() {
-    return path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..', '..', '..', 'agent-browser');
-}
 function validateAgentBrowserInstall(options) {
     const resolved = daemonOptionsFromStartOptions(options);
     if (resolved.backend !== 'agent-browser')
         return null;
-    const appDir = process.env.BROWSER_CLI_AGENT_BROWSER_DIR || defaultAgentBrowserDir();
-    if (!fs.existsSync(path.join(appDir, 'package.json'))) {
-        return `Agent browser app not found at ${appDir}`;
+    try {
+        resolveAgentBrowserLaunchTarget({
+            agentBrowserApp: resolved.agent.agentBrowserApp,
+            agentBrowserDir: resolved.agent.agentBrowserDir
+        });
     }
-    if (!fs.existsSync(path.join(appDir, 'node_modules', '.bin', 'electron'))) {
-        return `Agent browser dependencies are missing. Run: cd ${appDir} && npm install`;
+    catch (error) {
+        return error instanceof Error ? error.message : String(error);
     }
     return null;
 }

@@ -54,6 +54,8 @@ Do not continue browser-level verification until the user confirms the extension
 
 ## Quick Start
 
+`browser-cli agent start` 默认打开系统里已安装的 Why Browser（macOS: `/Applications/Why Browser.app` 或 `~/Applications/Why Browser.app`）。只有维护本仓库开发版时，才设置 `BROWSER_CLI_AGENT_BROWSER_DIR=/Users/wuheyi/Documents/code/browser-use-cli/agent-browser`。
+
 ```bash
 browser-cli agent start
 browser-cli agent status
