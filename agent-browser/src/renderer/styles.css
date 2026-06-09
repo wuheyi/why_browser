@@ -575,6 +575,13 @@ button {
   line-height: 16px;
 }
 
+.skill-howto {
+  margin-top: 10px;
+  color: #59635f;
+  font-size: 12px;
+  line-height: 18px;
+}
+
 .skill-install {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 58px;
