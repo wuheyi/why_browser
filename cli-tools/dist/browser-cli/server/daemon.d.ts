@@ -1,30 +1,25 @@
 /**
  * Browser CLI Daemon Server
  *
- * Architecture:
- * - WebSocket Server on port 19222: Chrome Extension connects here
- * - HTTP Server on port 19223: CLI commands connect here
- *
- * This allows the Extension to maintain a persistent connection
- * while CLI commands can be executed quickly without reconnection delay.
+ * CLI commands always talk to this daemon over HTTP. The daemon routes browser
+ * actions to a selectable backend:
+ * - agent-browser: standalone Electron Chromium shell, default for normal users
+ * - extension: legacy Chrome extension relay
  */
-declare const EXTENSION_PORT = 19222;
+import { EXTENSION_PORT, type BrowserDaemonOptions } from './backends/index.js';
 declare const CLI_PORT = 19223;
 declare const PID_FILE: string;
 declare class BrowserDaemon {
-    private extensionWss;
     private httpServer;
-    private extensionClient;
-    private pendingRequests;
+    private backend;
+    private options;
+    constructor(options?: BrowserDaemonOptions);
     start(): Promise<void>;
-    private startExtensionServer;
     private startCliServer;
-    private sendCommand;
-    stop(): void;
+    stop(): Promise<void>;
     isRunning(): boolean;
     static getPid(): number | null;
     static stopByPid(): boolean;
-    private failPendingRequests;
     private isActionSuccess;
     private extractActionError;
 }

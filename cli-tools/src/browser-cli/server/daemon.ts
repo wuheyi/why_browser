@@ -1,137 +1,98 @@
 /**
  * Browser CLI Daemon Server
- * 
- * Architecture:
- * - WebSocket Server on port 19222: Chrome Extension connects here
- * - HTTP Server on port 19223: CLI commands connect here
- * 
- * This allows the Extension to maintain a persistent connection
- * while CLI commands can be executed quickly without reconnection delay.
+ *
+ * CLI commands always talk to this daemon over HTTP. The daemon routes browser
+ * actions to a selectable backend:
+ * - agent-browser: standalone Electron Chromium shell, default for normal users
+ * - extension: legacy Chrome extension relay
  */
 
-import { WebSocketServer, WebSocket } from 'ws';
 import { createServer, IncomingMessage, ServerResponse } from 'http';
-import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import {
+  createBackend,
+  defaultDaemonOptions,
+  EXTENSION_PORT,
+  type BrowserBackend,
+  type BrowserDaemonOptions
+} from './backends/index.js';
 
-const EXTENSION_PORT = 19222;
 const CLI_PORT = 19223;
 const PID_FILE = path.join(os.tmpdir(), 'browser-cli-daemon.pid');
 const DEFAULT_TIMEOUT = 30000;
 
-interface PendingRequest {
-  resolve: (value: unknown) => void;
-  reject: (error: Error) => void;
-  timer: NodeJS.Timeout;
-  action: string;
-}
-
 class BrowserDaemon {
-  private extensionWss: WebSocketServer | null = null;
   private httpServer: ReturnType<typeof createServer> | null = null;
-  private extensionClient: WebSocket | null = null;
-  private pendingRequests: Map<string, PendingRequest> = new Map();
+  private backend: BrowserBackend;
+  private options: BrowserDaemonOptions;
+
+  constructor(options: BrowserDaemonOptions = defaultDaemonOptions()) {
+    this.options = options;
+    this.backend = createBackend(options);
+  }
 
   async start(): Promise<void> {
-    // Check if already running
     if (this.isRunning()) {
       console.log('Daemon is already running');
       return;
     }
 
-    // Start Extension WebSocket server
-    await this.startExtensionServer();
-    
-    // Start CLI HTTP server
+    await this.backend.start();
     await this.startCliServer();
 
-    // Write PID file
     fs.writeFileSync(PID_FILE, process.pid.toString());
 
-    console.log(`Browser CLI Daemon started`);
-    console.log(`  Extension WebSocket: ws://127.0.0.1:${EXTENSION_PORT}`);
+    console.log('Browser CLI Daemon started');
+    console.log(`  Backend: ${this.backend.name}`);
+    if (this.backend.name === 'extension') {
+      console.log(`  Extension WebSocket: ws://127.0.0.1:${EXTENSION_PORT}`);
+    }
     console.log(`  CLI HTTP: http://127.0.0.1:${CLI_PORT}`);
     console.log(`  PID: ${process.pid}`);
-  }
-
-  private async startExtensionServer(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.extensionWss = new WebSocketServer({ port: EXTENSION_PORT, host: '127.0.0.1' });
-
-      this.extensionWss.on('listening', () => {
-        console.log(`Extension WebSocket server listening on port ${EXTENSION_PORT}`);
-        resolve();
-      });
-
-      this.extensionWss.on('error', (err: NodeJS.ErrnoException) => {
-        if (err.code === 'EADDRINUSE') {
-          reject(new Error(`Port ${EXTENSION_PORT} is already in use`));
-        } else {
-          reject(err);
-        }
-      });
-
-      this.extensionWss.on('connection', (ws: WebSocket) => {
-        console.log('Chrome Extension connected');
-        this.extensionClient = ws;
-
-        ws.on('message', (data: Buffer) => {
-          try {
-            const response = JSON.parse(data.toString());
-            const msgId = response.id;
-
-            if (msgId && this.pendingRequests.has(msgId)) {
-              const pending = this.pendingRequests.get(msgId)!;
-              clearTimeout(pending.timer);
-              this.pendingRequests.delete(msgId);
-              pending.resolve(response.result || response);
-            }
-          } catch (err) {
-            // Ignore parse errors
-          }
-        });
-
-        ws.on('close', () => {
-          console.log('Chrome Extension disconnected');
-          this.extensionClient = null;
-          this.failPendingRequests('Chrome Extension disconnected');
-        });
-
-        ws.on('error', () => {
-          this.extensionClient = null;
-          this.failPendingRequests('Chrome Extension WebSocket error');
-        });
-      });
-    });
   }
 
   private async startCliServer(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.httpServer = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-        // CORS headers
         res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
         res.setHeader('Content-Type', 'application/json');
 
         if (req.method === 'OPTIONS') {
           res.writeHead(200);
-          res.end();
+          res.end(JSON.stringify({ success: true }));
           return;
         }
 
         if (req.method === 'GET' && req.url === '/status') {
-          res.writeHead(200);
-          res.end(JSON.stringify({
-            success: true,
-            data: {
-              running: true,
-              extensionConnected: this.extensionClient !== null,
-              pid: process.pid
-            }
-          }));
+          try {
+            const backendStatus = await this.backend.getStatus();
+            res.writeHead(200);
+            res.end(JSON.stringify({
+              success: true,
+              data: {
+                running: true,
+                pid: process.pid,
+                ...backendStatus
+              }
+            }));
+          } catch (err) {
+            res.writeHead(200);
+            res.end(JSON.stringify({
+              success: true,
+              data: {
+                running: true,
+                pid: process.pid,
+                backend: this.backend.name,
+                runtimeConnected: false,
+                extensionConnected: false,
+                note: err instanceof Error ? err.message : String(err)
+              }
+            }));
+          }
           return;
         }
 
@@ -141,13 +102,12 @@ class BrowserDaemon {
           return;
         }
 
-        // Read request body
         let body = '';
         req.on('data', (chunk) => { body += chunk; });
         req.on('end', async () => {
           try {
             const { action, params, timeout } = JSON.parse(body);
-            const result = await this.sendCommand(action, params || {}, timeout || DEFAULT_TIMEOUT);
+            const result = await this.backend.execute(action, params || {}, timeout || DEFAULT_TIMEOUT);
 
             if (this.isActionSuccess(result)) {
               res.writeHead(200);
@@ -162,9 +122,9 @@ class BrowserDaemon {
             }
           } catch (err) {
             res.writeHead(500);
-            res.end(JSON.stringify({ 
-              success: false, 
-              error: err instanceof Error ? err.message : String(err) 
+            res.end(JSON.stringify({
+              success: false,
+              error: err instanceof Error ? err.message : String(err)
             }));
           }
         });
@@ -185,35 +145,8 @@ class BrowserDaemon {
     });
   }
 
-  private async sendCommand(action: string, params: Record<string, unknown>, timeout: number): Promise<unknown> {
-    if (!this.extensionClient || this.extensionClient.readyState !== WebSocket.OPEN) {
-      throw new Error('Chrome Extension not connected. Please ensure the extension is loaded and refresh a page.');
-    }
-
-    return new Promise((resolve, reject) => {
-      const msgId = randomUUID();
-      const message = {
-        id: msgId,
-        action,
-        params
-      };
-
-      const timer = setTimeout(() => {
-        this.pendingRequests.delete(msgId);
-        reject(new Error(`Request timeout after ${timeout}ms (action=${action})`));
-      }, timeout);
-
-      this.pendingRequests.set(msgId, { resolve, reject, timer, action });
-      this.extensionClient!.send(JSON.stringify(message));
-    });
-  }
-
-  stop(): void {
-    this.failPendingRequests('Daemon stopped');
-    if (this.extensionWss) {
-      this.extensionWss.close();
-      this.extensionWss = null;
-    }
+  async stop(): Promise<void> {
+    await this.backend.stop();
     if (this.httpServer) {
       this.httpServer.close();
       this.httpServer = null;
@@ -229,12 +162,10 @@ class BrowserDaemon {
       return false;
     }
     try {
-      const pid = parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim());
-      // Check if process is running
+      const pid = parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim(), 10);
       process.kill(pid, 0);
       return true;
     } catch {
-      // Process not running, clean up stale PID file
       fs.unlinkSync(PID_FILE);
       return false;
     }
@@ -245,7 +176,7 @@ class BrowserDaemon {
       return null;
     }
     try {
-      return parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim());
+      return parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim(), 10);
     } catch {
       return null;
     }
@@ -258,7 +189,6 @@ class BrowserDaemon {
     }
     try {
       process.kill(pid, 'SIGTERM');
-      // Wait a bit and clean up PID file
       setTimeout(() => {
         if (fs.existsSync(PID_FILE)) {
           fs.unlinkSync(PID_FILE);
@@ -266,20 +196,11 @@ class BrowserDaemon {
       }, 1000);
       return true;
     } catch {
-      // Process might already be dead
       if (fs.existsSync(PID_FILE)) {
         fs.unlinkSync(PID_FILE);
       }
       return false;
     }
-  }
-
-  private failPendingRequests(reason: string): void {
-    for (const [msgId, pending] of this.pendingRequests.entries()) {
-      clearTimeout(pending.timer);
-      pending.reject(new Error(`${reason} (action=${pending.action}, id=${msgId})`));
-    }
-    this.pendingRequests.clear();
   }
 
   private isActionSuccess(result: unknown): boolean {
@@ -297,24 +218,22 @@ class BrowserDaemon {
         return error;
       }
     }
-    return 'Command execution failed in browser extension';
+    return 'Command execution failed in browser backend';
   }
 }
 
-// Export for use in CLI
 export { BrowserDaemon, PID_FILE, CLI_PORT, EXTENSION_PORT };
 
-// Run as standalone daemon if executed directly
 if (process.argv[1]?.endsWith('daemon.js') || process.argv[1]?.endsWith('daemon.ts')) {
   const daemon = new BrowserDaemon();
-  
-  process.on('SIGTERM', () => {
-    daemon.stop();
+
+  process.on('SIGTERM', async () => {
+    await daemon.stop();
     process.exit(0);
   });
 
-  process.on('SIGINT', () => {
-    daemon.stop();
+  process.on('SIGINT', async () => {
+    await daemon.stop();
     process.exit(0);
   });
 

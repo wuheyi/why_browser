@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root {
+        --ink: #1b1d22;
+        --paper: rgba(248, 248, 245, 0.28);
+        --line: rgba(44, 50, 61, 0.16);
+        --accent: #2563eb;
+        --amber: #b45309;
+        --hand-fill: #fffaf1;
+        --hand-edge: #1d2430;
+        --hand-fold: #d7b989;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: transparent;
+        font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        letter-spacing: 0;
+      }
+
+      body {
+        cursor: not-allowed;
+        pointer-events: all;
+      }
+
+      .shield {
+        position: fixed;
+        inset: 0;
+        display: none;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--line);
+      }
+
+      .shield.locked {
+        display: block;
+      }
+
+      .lock-pill {
+        position: absolute;
+        right: 14px;
+        top: 12px;
+        min-height: 26px;
+        max-width: min(460px, calc(100vw - 28px));
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 10px;
+        border-radius: 6px;
+        border: 1px solid rgba(31, 41, 55, 0.18);
+        background: rgba(255, 255, 255, 0.86);
+        color: #4b5563;
+        font-size: 12px;
+        line-height: 16px;
+        box-shadow: 0 6px 18px rgba(28, 31, 39, 0.08);
+      }
+
+      .lock-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--amber);
+      }
+
+      .cursor {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 32px;
+        height: 34px;
+        transform: translate(-100px, -100px);
+        transition: transform 90ms ease-out, filter 120ms ease, opacity 120ms ease;
+        pointer-events: none;
+        opacity: 0.96;
+        filter:
+          drop-shadow(0 2px 1px rgba(255, 255, 255, 0.88))
+          drop-shadow(0 8px 14px rgba(17, 24, 39, 0.22));
+      }
+
+      .cursor.down {
+        filter:
+          drop-shadow(0 1px 1px rgba(255, 255, 255, 0.8))
+          drop-shadow(0 5px 10px rgba(17, 24, 39, 0.20));
+      }
+
+      .cursor svg {
+        position: absolute;
+        inset: 0;
+        display: block;
+        overflow: visible;
+        transform-origin: 9px 5px;
+        transition: transform 120ms ease;
+      }
+
+      .cursor.down svg {
+        transform: translateY(1px) scale(0.96);
+      }
+
+      .hand-fill {
+        fill: var(--hand-fill);
+        stroke: var(--hand-edge);
+        stroke-width: 2.15;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+
+      .hand-fold {
+        fill: none;
+        stroke: var(--hand-fold);
+        stroke-width: 1.25;
+        stroke-linecap: round;
+      }
+
+      .hand-nail {
+        fill: rgba(255, 255, 255, 0.78);
+        stroke: rgba(29, 36, 48, 0.28);
+        stroke-width: 0.85;
+      }
+
+      .ripple {
+        position: fixed;
+        width: 30px;
+        height: 30px;
+        margin: -15px 0 0 -15px;
+        border: 2px solid var(--accent);
+        border-radius: 999px;
+        pointer-events: none;
+        opacity: 0;
+        transform: scale(0.3);
+      }
+
+      .ripple.active {
+        animation: ripple 360ms ease-out;
+      }
+
+      @keyframes ripple {
+        0% {
+          opacity: 0.65;
+          transform: scale(0.35);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.5);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shield" id="shield">
+      <div class="lock-pill"><span class="lock-dot"></span><span>AI 正在操作，页面已锁定；如需人工操作，请点顶部「接管」</span></div>
+    </div>
+    <div class="cursor" id="cursor" aria-hidden="true">
+      <svg viewBox="0 0 32 34" focusable="false">
+        <path
+          class="hand-fill"
+          d="M10.2 3.8c1.36 0 2.46 1.1 2.46 2.46v7.7l.98-1.1a2.22 2.22 0 0 1 3.18-.14 2.28 2.28 0 0 1 .58.88l.5-.45a2.17 2.17 0 0 1 3.1.16c.32.36.51.78.58 1.22l.43-.27a2.1 2.1 0 0 1 2.9.7c.32.52.4 1.14.22 1.73l-2.42 7.98a8.15 8.15 0 0 1-7.8 5.78h-1.7a7.53 7.53 0 0 1-5.7-2.62l-5.22-6.04a2.16 2.16 0 0 1 .2-3.04 2.1 2.1 0 0 1 2.74-.05l2.5 2.06V6.26c0-1.36 1.1-2.46 2.47-2.46Z"
+        />
+        <path class="hand-nail" d="M8.84 6.3c0-.8.62-1.43 1.38-1.43.78 0 1.4.64 1.4 1.43v1.28H8.84V6.3Z" />
+        <path class="hand-fold" d="M12.66 14.12v6.82" />
+        <path class="hand-fold" d="M17.16 14.48v6.3" />
+        <path class="hand-fold" d="M21.44 15.66v5.24" />
+        <path class="hand-fold" d="M7.78 21.52l3.06 2.54" />
+      </svg>
+    </div>
+    <div class="ripple" id="ripple" aria-hidden="true"></div>
+
+    <script>
+      const shield = document.getElementById('shield');
+      const cursor = document.getElementById('cursor');
+      const ripple = document.getElementById('ripple');
+
+      window.agentOverlay = {
+        update(state) {
+          const locked = state && state.locked === true;
+          shield.classList.toggle('locked', locked);
+          const point = state && state.cursor;
+          if (point && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y))) {
+            cursor.style.transform = `translate(${Math.round(Number(point.x))}px, ${Math.round(Number(point.y))}px) translate(-10px, -5px)`;
+            cursor.classList.toggle('down', point.down === true);
+          }
+          const click = state && state.ripple;
+          if (click && Number.isFinite(Number(click.x)) && Number.isFinite(Number(click.y))) {
+            ripple.style.left = `${Math.round(Number(click.x))}px`;
+            ripple.style.top = `${Math.round(Number(click.y))}px`;
+            ripple.classList.remove('active');
+            void ripple.offsetWidth;
+            ripple.classList.add('active');
+          }
+        }
+      };
+    </script>
+  </body>
+</html>

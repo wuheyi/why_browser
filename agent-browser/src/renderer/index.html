@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Why Browser</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-mark" src="./assets/agent-browser-mark.svg" alt="" />
+          <div class="brand-copy">
+            <span class="brand-name">Why Browser</span>
+          </div>
+        </div>
+        <div class="nav">
+          <button class="icon-btn" id="backBtn" type="button" title="后退" aria-label="后退">‹</button>
+          <button class="icon-btn" id="forwardBtn" type="button" title="前进" aria-label="前进">›</button>
+          <button class="icon-btn" id="reloadBtn" type="button" title="刷新" aria-label="刷新">↻</button>
+        </div>
+        <form class="address" id="addressForm">
+          <input id="addressInput" spellcheck="false" autocomplete="off" aria-label="地址栏" />
+        </form>
+        <button class="status-pill" id="statusPill" type="button" title="查看运行状态">
+          <span class="status-dot"></span>
+          <span id="statusText">就绪</span>
+        </button>
+        <button class="text-btn takeover-btn" id="takeoverBtn" type="button" title="接管页面操作">接管</button>
+        <button class="text-btn" id="pauseBtn" type="button">暂停</button>
+        <button class="text-btn danger" id="stopBtn" type="button">停止</button>
+      </header>
+
+      <nav class="tabbar">
+        <div class="tab-strip">
+          <div class="tabs" id="tabStrip"></div>
+          <button class="new-tab" id="newTabBtn" type="button" title="新建标签页" aria-label="新建标签页">+</button>
+        </div>
+      </nav>
+
+      <main class="workspace">
+        <div class="attention-banner" id="attentionBanner" role="status" aria-live="polite">
+          <div class="attention-signal" aria-hidden="true"><span></span></div>
+          <div class="attention-copy">
+            <strong id="attentionTitle">需要你处理</strong>
+            <span id="attentionMessage">请在当前页面完成操作后继续。</span>
+          </div>
+          <button class="attention-action" id="attentionResumeBtn" type="button">我已完成，继续</button>
+        </div>
+
+        <section class="page-stage" id="pageStage">
+          <div class="start-panel" id="startPanel">
+            <img class="start-logo" src="./assets/agent-browser-mark.svg" alt="" />
+            <div class="start-title">Why Browser</div>
+            <form class="start-search" id="startForm">
+              <input id="startInput" spellcheck="false" autocomplete="off" placeholder="输入网址" />
+              <button type="submit">打开</button>
+            </form>
+          </div>
+        </section>
+
+        <aside class="drawer" id="drawer" aria-label="智能体状态">
+          <div class="drawer-head">
+            <div>
+              <div class="drawer-title">智能体状态</div>
+              <div class="drawer-subtitle" id="runtimeLabel">未连接</div>
+            </div>
+            <button class="icon-btn small" id="drawerCloseBtn" type="button" title="关闭" aria-label="关闭">×</button>
+          </div>
+          <div class="metric-grid">
+            <div class="metric">
+              <span>当前动作</span>
+              <strong id="metricAction">无</strong>
+            </div>
+            <div class="metric">
+              <span>队列</span>
+              <strong id="metricQueue">0</strong>
+            </div>
+            <div class="metric">
+              <span>用户操作</span>
+              <strong id="metricUserEvents">0</strong>
+            </div>
+            <div class="metric">
+              <span>标签页</span>
+              <strong id="metricTab">-</strong>
+            </div>
+            <div class="metric">
+              <span>端口</span>
+              <strong id="metricPort">-</strong>
+            </div>
+          </div>
+          <div class="log-title">最近动作</div>
+          <div class="log-list" id="traceList"></div>
+        </aside>
+      </main>
+    </div>
+
+    <script src="./renderer.js"></script>
+  </body>
+</html>

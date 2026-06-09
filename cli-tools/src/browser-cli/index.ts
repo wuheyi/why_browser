@@ -19,25 +19,44 @@ import { registerTabCommands } from './commands/tabs.js';
 import { registerInfoCommands } from './commands/info.js';
 import { registerFlightCommands } from './commands/flight.js';
 import { registerScreenshotCommand } from './commands/screenshot.js';
+import { registerAgentCommands } from './commands/agent.js';
+import { registerTraceCommands } from './commands/trace.js';
 
 const program = new Command();
 
 const HELP_TEXT = `
-Browser DOM automation CLI tool via Chrome Extension.
+Browser DOM automation CLI tool via Why Browser or Chrome Extension.
 
 Architecture:
-  CLI ──HTTP──> Daemon Server ──WebSocket──> Chrome Extension ──> Browser
+  CLI ──HTTP──> Daemon Server ──HTTP──> Why Browser (default)
+  CLI ──HTTP──> Daemon Server ──WebSocket──> Chrome Extension (legacy)
 
 Quick Start:
-  1. Install Chrome Extension (connects to WebSocket port 19222)
-  2. browser-cli server start     # Start daemon server
+  1. browser-cli agent start      # Start daemon + Why Browser
+  2. browser-cli navigate https://example.com
   3. browser-cli snapshot         # Capture page DOM
   4. browser-cli click <ref>      # Interact with elements
 
 Commands by Category:
 
   Server Management:
-    server start [-f]             Start daemon (use -f for foreground/debug)
+    agent start [options]         Start daemon + Why Browser
+    agent stop                    Stop daemon + Why Browser
+    agent status                  Check Why Browser status
+    agent pause                   Pause Why Browser execution
+    agent resume                  Resume Why Browser execution
+    agent takeover                Pause AI and let the user control the page
+    agent takeover-status         Show user takeover state for skills
+    agent notify                  Ask user to handle a page action
+    agent handoff                 Return control from user to AI
+    agent restart                 Restart Why Browser runtime
+    agent logs                    Show recent Why Browser logs
+    agent profiles                List Why Browser profiles
+    agent clean --profile <name>  Delete a named Why Browser profile
+    trace list|show|open          Inspect Why Browser action traces
+    server start [-f]             Start daemon (default backend: agent-browser)
+    server start --backend extension
+                                  Start legacy Chrome extension backend
     server stop                   Stop daemon
     server status                 Check daemon and extension connection
     server restart                Restart daemon
@@ -119,6 +138,7 @@ Element Reference (<ref>):
 
 Examples:
   browser-cli server start                    # Start daemon
+  browser-cli agent start --url https://example.com
   browser-cli navigate https://example.com    # Open website
   browser-cli snapshot                        # Get page DOM with refs
   browser-cli click e5                        # Click element ref "e5"
@@ -140,7 +160,7 @@ Output:
 
 program
   .name('browser-cli')
-  .description('Browser DOM automation CLI tool via Chrome Extension')
+  .description('Browser DOM automation CLI tool via Why Browser or Chrome Extension')
   .version('1.0.0')
   .option('-t, --timeout <ms>', 'Command timeout in milliseconds', '30000')
   .addHelpText('after', HELP_TEXT)
@@ -151,6 +171,8 @@ program
 
 // Register server management commands first
 registerServerCommands(program);
+registerAgentCommands(program);
+registerTraceCommands(program);
 
 // Register all browser commands
 registerSnapshotCommand(program);

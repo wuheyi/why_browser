@@ -1,0 +1,69 @@
+{
+  "name": "@browser-use/agent-browser",
+  "productName": "Why Browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Why Browser，面向智能体自动化的独立可视化浏览器",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "node scripts/smoke.js",
+    "build:icons": "node scripts/build-icons.js",
+    "pack": "node scripts/package.js --dir",
+    "dist": "node scripts/package.js",
+    "dist:mac": "node scripts/package.js --mac dmg zip"
+  },
+  "devDependencies": {
+    "electron": "^42.3.3",
+    "electron-builder": "^26.15.2"
+  },
+  "build": {
+    "appId": "com.browseruse.whybrowser",
+    "productName": "Why Browser",
+    "asar": true,
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "dmg": {
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "linux": {
+      "category": "Development",
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ]
+    }
+  }
+}

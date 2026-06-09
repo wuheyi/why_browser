@@ -1,2 +1,6 @@
 artifacts/
 .codex-home-bot/
+node_modules/
+.DS_Store
+agent-browser/build/
+agent-browser/dist/
