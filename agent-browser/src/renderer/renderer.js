@@ -170,12 +170,13 @@ function renderStatus(runtime = {}) {
   const attention = runtime.attention && typeof runtime.attention === 'object' ? runtime.attention : null;
   const userControl = runtime.userControl && typeof runtime.userControl === 'object' ? runtime.userControl : null;
   const userTakingOver = userControl?.active === true;
-  takeoverBtn.textContent = userTakingOver ? '取消接管' : '接管';
-  takeoverBtn.title = userTakingOver ? '取消接管并交还给 AI' : '暂停 AI，接管当前页面操作';
-  takeoverBtn.classList.toggle('active', userTakingOver);
-  takeoverBtn.classList.toggle('armed', locked && !userTakingOver);
-  takeoverBtn.disabled = !connected;
   const aiControl = connected && !userTakingOver;
+  takeoverBtn.hidden = !aiControl;
+  takeoverBtn.textContent = '接管';
+  takeoverBtn.title = '接管页面操作';
+  takeoverBtn.classList.toggle('active', false);
+  takeoverBtn.classList.toggle('armed', locked && aiControl);
+  takeoverBtn.disabled = !aiControl;
   addressInput.disabled = aiControl;
   startInput.disabled = aiControl;
   if (startSubmitBtn) startSubmitBtn.disabled = aiControl;
@@ -251,7 +252,7 @@ function openUrl(value) {
 }
 
 function renderSkillInstall(skill = {}) {
-  const instruction = skill.instruction || '将 ~/.browser-use-cli/skills/browser-cli 目录的这个 skill 安装到 Codex 或者 Claude Code 之类的智能体工具中。';
+  const instruction = skill.instruction || '帮我安装 ~/.browser-use-cli/skills/browser-cli 目录的这个 skill';
   skillInstallText.value = instruction;
   skillInstallText.title = instruction;
 }

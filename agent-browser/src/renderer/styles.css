@@ -550,12 +550,12 @@ button {
   line-height: 15px;
 }
 
-.skill-pipeline {
+.skill-intro {
   margin-top: 7px;
-  color: #4b5653;
-  font-family: "SF Mono", "Menlo", "Consolas", monospace;
-  font-size: 12px;
-  line-height: 18px;
+  max-width: 560px;
+  color: #46514e;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .skill-chips {
@@ -582,19 +582,27 @@ button {
   margin-top: 12px;
 }
 
+.skill-install-label {
+  grid-column: 1 / -1;
+  color: #116e5d;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
 .skill-install textarea {
   width: 100%;
-  min-height: 54px;
+  min-height: 68px;
   resize: none;
   overflow: hidden;
-  padding: 8px 9px;
-  border: 1px solid var(--line);
+  padding: 9px 10px;
+  border: 1px solid rgba(21, 154, 122, 0.24);
   border-radius: var(--radius);
   outline: none;
-  background: #f7f8f5;
+  background: #f7fbf8;
   color: #28322f;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .skill-install textarea:focus {

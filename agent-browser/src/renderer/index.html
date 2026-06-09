@@ -27,7 +27,7 @@
         <form class="address" id="addressForm">
           <input id="addressInput" spellcheck="false" autocomplete="off" aria-label="地址栏" />
         </form>
-        <button class="text-btn takeover-btn" id="takeoverBtn" type="button" title="接管页面操作">接管</button>
+        <button class="text-btn takeover-btn" id="takeoverBtn" type="button" title="接管页面操作" hidden>接管</button>
       </header>
 
       <nav class="tabbar">
@@ -57,11 +57,13 @@
             </form>
             <section class="home-skill" aria-label="browser-cli Skill">
               <div class="home-skill-top">
-                <span class="skill-kicker">Skill</span>
+                <span class="skill-kicker">已准备好</span>
                 <strong>browser-cli</strong>
-                <span>Why Browser 自动化栈</span>
+                <span>连接 Codex / Claude Code 的本地 skill</span>
               </div>
-              <div class="skill-pipeline">browser-cli → daemon HTTP:19223 → Why Browser control API</div>
+              <div class="skill-intro">
+                把下面这句话发给 Codex 或 Claude Code，它就能接入 Why Browser，帮你做网页导航、点击、填写和连续操作。
+              </div>
               <div class="skill-chips" aria-label="Skill 能力">
                 <span>导航</span>
                 <span>快照</span>
@@ -72,6 +74,7 @@
                 <span>航班查询</span>
               </div>
               <div class="skill-install">
+                <div class="skill-install-label">给智能体的一句话</div>
                 <textarea id="skillInstallText" readonly aria-label="Skill 安装提示"></textarea>
                 <button id="copySkillBtn" type="button">复制</button>
               </div>
