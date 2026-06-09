@@ -1,12 +1,13 @@
-const { BrowserWindow, WebContentsView, ipcMain } = require('electron');
+const { BrowserWindow, WebContentsView, clipboard, ipcMain } = require('electron');
 const { EventEmitter } = require('node:events');
 const path = require('node:path');
 
 class UIWindow extends EventEmitter {
-  constructor({ config, paths }) {
+  constructor({ config, paths, bundledSkill }) {
     super();
     this.config = config;
     this.paths = paths;
+    this.bundledSkill = bundledSkill || null;
     this.window = null;
     this.overlayView = null;
     this.pageBounds = { x: 0, y: 82, width: 1000, height: 700 };
@@ -63,8 +64,14 @@ class UIWindow extends EventEmitter {
       profilePath: this.paths.profileRoot,
       ephemeral: this.config.ephemeral,
       initialUrl: this.config.url,
-      controlPort: this.config.controlPort
+      controlPort: this.config.controlPort,
+      skill: this.bundledSkill
     }));
+
+    ipcMain.handle('agent:copy-text', (_event, text) => {
+      clipboard.writeText(String(text || ''));
+      return { success: true };
+    });
 
     ipcMain.on('agent:layout', (_event, payload) => {
       const rect = payload?.pageRect || {};

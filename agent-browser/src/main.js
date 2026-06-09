@@ -6,6 +6,7 @@ const { buildPaths, parseArgs, normalizeUrl } = require('./main/config');
 const { CdpInput } = require('./main/cdpInput');
 const { ControlServer } = require('./main/controlServer');
 const { PolicyManager } = require('./main/policyManager');
+const { installBundledSkill } = require('./main/skillInstaller');
 const { TabManager } = require('./main/tabManager');
 const { TraceRecorder } = require('./main/traceRecorder');
 const { UIWindow } = require('./main/uiWindow');
@@ -26,6 +27,7 @@ let actionQueue = null;
 let controlServer = null;
 let traceRecorder = null;
 let cdpInput = null;
+let bundledSkill = null;
 let syntheticDepth = 0;
 let lastUiState = null;
 const IMMEDIATE_ACTIONS = new Set([
@@ -238,11 +240,12 @@ function bindDownloadPolicy(policyManager) {
 
 app.whenReady().then(async () => {
   installApplicationMenu();
+  bundledSkill = installBundledSkill({ app });
   const policyManager = new PolicyManager();
   traceRecorder = new TraceRecorder({ tracesDir: paths.tracesDir });
   bindDownloadPolicy(policyManager);
 
-  uiWindow = new UIWindow({ config, paths });
+  uiWindow = new UIWindow({ config, paths, bundledSkill });
   await uiWindow.create();
 
   cdpInput = new CdpInput({

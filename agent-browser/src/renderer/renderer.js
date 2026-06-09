@@ -31,6 +31,8 @@ const metricUserEvents = document.getElementById('metricUserEvents');
 const metricTab = document.getElementById('metricTab');
 const metricPort = document.getElementById('metricPort');
 const traceList = document.getElementById('traceList');
+const skillInstallText = document.getElementById('skillInstallText');
+const copySkillBtn = document.getElementById('copySkillBtn');
 
 function normalizeUrl(value) {
   const trimmed = String(value || '').trim();
@@ -250,9 +252,22 @@ function openUrl(value) {
   addressInput.value = url;
 }
 
+function renderSkillInstall(skill = {}) {
+  const instruction = skill.instruction || '将 ~/.browser-use-cli/skills/browser-cli 目录的这个 skill 安装到 Codex 或者 Claude Code 之类的智能体工具中。';
+  skillInstallText.value = instruction;
+  skillInstallText.title = instruction;
+}
+
 function selectAddressInput() {
   requestAnimationFrame(() => {
     addressInput.select();
+  });
+}
+
+function selectSkillInstallText() {
+  requestAnimationFrame(() => {
+    skillInstallText.focus();
+    skillInstallText.select();
   });
 }
 
@@ -271,6 +286,22 @@ addressForm.addEventListener('submit', (event) => {
 startForm.addEventListener('submit', (event) => {
   event.preventDefault();
   openUrl(startInput.value);
+});
+
+skillInstallText.addEventListener('focus', selectSkillInstallText);
+skillInstallText.addEventListener('click', selectSkillInstallText);
+copySkillBtn.addEventListener('click', async () => {
+  const text = skillInstallText.value;
+  const original = copySkillBtn.textContent;
+  try {
+    await bridge.copyText(text);
+    copySkillBtn.textContent = '已复制';
+    setTimeout(() => {
+      copySkillBtn.textContent = original;
+    }, 1300);
+  } catch {
+    selectSkillInstallText();
+  }
 });
 
 backBtn.addEventListener('click', () => send('back'));
@@ -297,5 +328,6 @@ bridge.onUiState(renderState);
 (async function boot() {
   config = await bridge.getConfig();
   addressInput.value = config.initialUrl || 'about:blank';
+  renderSkillInstall(config.skill || {});
   sendLayout();
 })();

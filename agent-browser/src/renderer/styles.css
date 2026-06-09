@@ -616,6 +616,48 @@ button {
   line-height: 16px;
 }
 
+.skill-install {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.skill-install textarea {
+  width: 100%;
+  min-height: 54px;
+  resize: none;
+  overflow: hidden;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  outline: none;
+  background: #f7f8f5;
+  color: #28322f;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.skill-install textarea:focus {
+  border-color: rgba(21, 154, 122, 0.42);
+  box-shadow: 0 0 0 3px rgba(21, 154, 122, 0.10);
+}
+
+.skill-install button {
+  height: 34px;
+  align-self: start;
+  border: 1px solid rgba(21, 154, 122, 0.24);
+  border-radius: var(--radius);
+  background: #ecfaf5;
+  color: #116e5d;
+  font-weight: 700;
+}
+
+.skill-install button:hover {
+  border-color: rgba(21, 154, 122, 0.44);
+  background: #e1f7ef;
+}
+
 .drawer {
   position: absolute;
   right: 10px;
