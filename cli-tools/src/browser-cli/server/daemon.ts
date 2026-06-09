@@ -18,6 +18,7 @@ import {
   type BrowserBackend,
   type BrowserDaemonOptions
 } from './backends/index.js';
+import { executeActionSequence } from './sequence.js';
 
 const CLI_PORT = 19223;
 const PID_FILE = path.join(os.tmpdir(), 'browser-cli-daemon.pid');
@@ -107,7 +108,14 @@ class BrowserDaemon {
         req.on('end', async () => {
           try {
             const { action, params, timeout } = JSON.parse(body);
-            const result = await this.backend.execute(action, params || {}, timeout || DEFAULT_TIMEOUT);
+            const commandTimeout = timeout || DEFAULT_TIMEOUT;
+            const result = action === 'sequence'
+              ? await executeActionSequence(
+                  params || {},
+                  (stepAction, stepParams, stepTimeout) => this.backend.execute(stepAction, stepParams, stepTimeout),
+                  commandTimeout
+                )
+              : await this.backend.execute(action, params || {}, commandTimeout);
 
             if (this.isActionSuccess(result)) {
               res.writeHead(200);

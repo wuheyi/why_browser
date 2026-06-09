@@ -38,7 +38,7 @@ function installBundledSkill({ app }) {
   const sourcePath = bundledSkillSource({ app });
   const skillsRoot = path.join(os.homedir(), '.browser-use-cli', 'skills');
   const targetPath = path.join(skillsRoot, SKILL_NAME);
-  const instruction = `将 ${targetPath} 目录的这个 skill 安装到 Codex 或者 Claude Code 之类的智能体工具中。`;
+  const instruction = `帮我安装 ${targetPath} 目录的这个 skill`;
 
   const result = {
     name: SKILL_NAME,

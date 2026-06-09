@@ -1,748 +1,198 @@
 ---
 name: browser-cli
-description: Automate browser interactions via CLI commands including navigation, element clicking, form filling, keyboard input, scrolling, DOM snapshots, Shadow DOM input, image downloading, and flight helpers (`flight code/url/query`). Use when the user wants to control Chrome browser, automate web tasks, scrape data, fill forms, query/aggregate flight results, interact with rich text editors, or work with Shadow DOM elements.
+description: Automate and maintain the local Why Browser/browser automation stack via `browser-cli`. Use whenever the user wants browser navigation, DOM snapshots, element interaction, rich text or Shadow DOM input, screenshots, image download, flight price querying, or code maintenance for this repo's CLI/Chrome-extension/browser automation tooling.
 ---
 
 # browser-cli
 
-Browser DOM automation CLI tool via Chrome Extension.
+Use this skill for the local browser automation stack:
 
-## Architecture
+```text
+browser-cli -> daemon HTTP:19223 -> Why Browser control API
+```
 
+## Operating Rules
+
+- Prefer structured browser data over screenshots. Use `snapshot`, `get-text`, `get-html`, or `flight query` unless the user explicitly asks for visual proof.
+- Keep command output machine-readable. `browser-cli` commands return one JSON object per command.
+- Treat `snapshot` refs such as `@e1` / `e1` as short-lived. Refresh the snapshot after navigation, reload, major DOM updates, or failed ref actions.
+- For multi-platform flight work, run one date per command and use `--continue-on-error` for batch jobs.
+- For JD flight results, treat route and selected date as mandatory validations; never trust the stateful `flightList` URL alone.
+- For rich editors, use `input-text`; for Shadow DOM input targets, use `shadow-input`.
+- For repeated, clearly connected browser actions, prefer one `sequence` command instead of asking for confirmation after every click. Good fits include answering several visible choices, filling a small form then submitting, clicking through pagination until the known last page, or running a short click/wait/click flow.
+- Keep `sequence` steps structured and bounded. Refresh `snapshot` first, use current refs/selectors, and set `--continue-on-error` only when later steps are still useful after one failed action.
+
+## Maintenance Rules
+
+- If CLI source under `cli-tools/src` changes, rebuild and globally install before verification:
+
+```bash
+cd /Users/wuheyi/Documents/code/browser-use-cli/cli-tools
+npm run build
+npm install -g /Users/wuheyi/Documents/code/browser-use-cli/cli-tools
 ```
-CLI ──HTTP:19223──> Daemon Server ──WebSocket:19222──> Chrome Extension ──> Browser
+
+- If global install hits an existing `browser-cli` shim, use npm's explicit overwrite path:
+
+```bash
+npm install -g --force /Users/wuheyi/Documents/code/browser-use-cli/cli-tools
 ```
+
+- If `plugins/chrome/*` changes, stop after code changes and tell the user to reinstall or reload the unpacked Chrome extension from:
+
+```text
+/Users/wuheyi/Documents/code/browser-use-cli/plugins/chrome
+```
+
+Do not continue browser-level verification until the user confirms the extension has been reloaded, unless the user explicitly asks Codex to reload the extension via Computer Use. In that case, reload it in `chrome://extensions`, open a fresh page such as `https://www.baidu.com/`, and then continue verification.
+
+- Keep large implementation files split by responsibility. In this repo, prefer:
+  - CLI command shell in `cli-tools/src/browser-cli/commands/*.ts`
+  - flight modules under `cli-tools/src/browser-cli/commands/flight/`
+  - Chrome extension modules under `plugins/chrome/src/` when touching plugin code
+  - generated or bundled output separate from authored source
 
 ## Quick Start
 
 ```bash
-# 1. Start daemon
-browser-cli server start
-
-# 2. Verify extension connected
-browser-cli server status
-
-# 3. Navigate and interact
+browser-cli agent start
+browser-cli agent status
 browser-cli navigate https://example.com
 browser-cli snapshot
 browser-cli click e1
+browser-cli sequence '[{"action":"click","ref":"e1"},{"action":"click","ref":"e2"}]'
 ```
 
-## Screenshot Policy (Default Off)
+## Common Commands
 
-- Do not run screenshot actions by default.
-- Only run screenshot commands when the user explicitly asks for screenshots, visual proof, or evidence deliverables.
-- For flight tasks, do not use `flight shot` and do not add `--evidence-dir` unless explicitly requested.
-- Default extraction/reporting should rely on structured text data (`snapshot`, `get-text`, `get-html`, `flight query` JSON).
-
-## CLI/Plugin Maintenance Rules
-
-- If CLI source changes, rebuild and reinstall globally before verification:
-  - `cd cli-tools`
-  - `sudo npm run build`
-  - `sudo npm install -g /path/to/cli-tools`
-- If npm operations require root in current environment, run via `sudo` and do not persist passwords in scripts/docs.
-- If `plugins/chrome/*` changes, reload extension via `gui-vision-automation` on `chrome://extensions/`.
-- Before using `gui-vision-automation`, ensure API key is exported in shell:
-  - `export GUI_VISION_API_KEY=<your_key>`
-- After plugin reload, always verify with `browser-cli server status`.
-
-## Command Reference
-
-### Server Management
-
-| Command | Description |
-|---------|-------------|
-| `server start` | Start daemon (background) |
-| `server start -f` | Start foreground (debug) |
-| `server stop` | Stop daemon |
-| `server status` | Check status |
-| `server restart` | Restart daemon |
-
-### Navigation
-
-| Command | Description |
-|---------|-------------|
-| `navigate <url>` | Go to URL |
-| `back` / `forward` | History navigation |
-| `reload` | Refresh page |
-| `wait --ms <n>` | Wait milliseconds |
-| `wait --text <t>` | Wait for text |
-| `wait --selector <s>` | Wait for element |
-
-### Tabs
-
-| Command | Description |
-|---------|-------------|
-| `tabs` | List all tabs |
-| `tab <index>` | Switch to tab (0-based) |
-| `new-tab [url]` | Open new tab |
-| `close-tab [index]` | Close tab |
-
-### DOM Snapshot
-
-| Command | Description |
-|---------|-------------|
-| `snapshot` | Capture DOM with element refs |
-| `snapshot --no-interactive` | Include non-interactive nodes |
-| `snapshot --no-compact` | Keep structural branches |
-| `snapshot --depth <n>` | Limit snapshot depth (default: 6) |
-| `snapshot --selector <css>` | Scope snapshot to CSS selector |
-| `snapshot --max-refs <n>` | Limit refs (default: 80) |
-| `snapshot --max-chars <n>` | Limit snapshot chars (default: 12000) |
-| `snapshot --cursor` | Include cursor-interactive elements |
-| `snapshot --full-page` | Include offscreen nodes |
-
-### Element Interaction
-
-| Command | Description |
-|---------|-------------|
-| `click <ref>` | Click element |
-| `dblclick <ref>` | Double-click |
-| `hover <ref>` | Hover over element |
-| `focus <ref>` | Focus element |
-| `fill <ref> <text>` | Clear and fill input |
-| `type <ref> <text>` | Append text to element |
-| `select <ref> <value>` | Select dropdown option |
-| `check <ref>` | Check checkbox |
-| `uncheck <ref>` | Uncheck checkbox |
-| `drag <src> <tgt>` | Drag and drop |
-| `upload <ref>` | Trigger file upload |
-
-### Advanced Text Input
-
-For rich text editors, Shadow DOM elements, and contentEditable areas where standard `fill`/`type` commands don't work.
-
-| Command | Description |
-|---------|-------------|
-| `input-text <ref> <text>` | **Keyboard simulation input** for rich text editors |
-| `input-text <ref> <text> --clear` | Clear existing content before input |
-| `input-text <ref> <text> --delay <ms>` | Character delay (default: 10ms) |
-| `shadow-input <text>` | **Shadow DOM input** (Gemini, Notion, etc.) |
-| `shadow-input <text> --submit` | Input and press Enter to submit |
-| `shadow-input <text> --clear` | Clear before input |
-| `shadow-input <text> --selector <s>` | Custom CSS selector in Shadow DOM |
-| `shadow-input <text> --submit-mode <mode>` | Submit mode: `auto`, `enter`, `ctrl-enter` |
-| `shadow-input <text> --retry <n>` | Retry input target lookup (default: 2) |
-
-**When to use which command:**
-- `fill` / `type`: Standard input fields (`<input>`, `<textarea>`)
-- `input-text`: Rich text editors with `contentEditable` (Xiaohongshu, Notion visible editors)
-- `shadow-input`: Elements inside Shadow DOM where `snapshot` can't see (Gemini, Google Apps)
-
-### Keyboard
-
-| Command | Description |
-|---------|-------------|
-| `press <key>` | Press key (e.g., `Enter`, `Control+a`) |
-| `keydown <key>` | Hold key down |
-| `keyup <key>` | Release key |
-
-### Scrolling
-
-| Command | Description |
-|---------|-------------|
-| `scroll <dir>` | Scroll (up/down/left/right) |
-| `scroll <dir> --amount <px>` | Scroll specific pixels |
-| `scroll-into-view <ref>` | Scroll element into view |
-
-### Information
-
-| Command | Description |
-|---------|-------------|
-| `get-title` | Page title |
-| `get-url` | Current URL |
-| `get-text <ref>` | Element text |
-| `get-value <ref>` | Input value |
-| `get-html <ref>` | Inner HTML |
-| `get-html <ref> --outer` | Outer HTML |
-| `get-attr <ref> <attr>` | Attribute value |
-| `get-count <selector>` | Count matching elements |
-| `get-box <ref>` | Bounding box |
-| `is-visible <ref>` | Check visibility |
-
-### Eval Scripts (Predefined Actions)
-
-Execute predefined scripts for common tasks (limited by CSP, no arbitrary code execution).
-
-| Action | Description |
-|--------|-------------|
-| `eval findImages` | Find all images on page with dimensions |
-| `eval downloadLargestImage` | Download the largest image on page |
-| `eval downloadImage:<url>` | Download specific image by URL |
-
-### Image Download
-
-| Command | Description |
-|---------|-------------|
-| `download-image --url <url>` | Download image by URL |
-| `download-image --largest` | Download largest image on page |
-| `download-image --filename <name>` | Specify download filename |
-
-### Flight Helpers
-
-| Command | Description |
-|---------|-------------|
-| `flight code --city <name>` | Lookup city IATA by Chinese/English alias |
-| `flight code --iata <code>` | Reverse lookup city by IATA |
-| `flight url --platform <p> --from <IATA> --to <IATA> --date <YYYY-MM-DD>` | Build result URL for one platform |
-| `flight shot --platform <p> --flight-no <NO> [--from ... --to ... --date ...]` | Locate a target flight row (snapshot-first) and screenshot it (only when explicitly requested) |
-| `flight query --platform <p\\|all> --from <IATA> --to <IATA> --date <YYYY-MM-DD> ...` | Query one/all platforms and return structured JSON |
-
-#### Flight Query Options
-
-- `--platform`: `qunar|jd|ctrip|tongcheng|fliggy|all` (default `all`)
-- `--from` / `--to`: IATA code, e.g. `HGH`, `INC`
-- `--date`: `YYYY-MM-DD`
-- `--start` / `--end`: departure time window, `HH:mm`
-- `--direct-only`: keep only direct flights
-- `--top`: output top N after sorting/filtering
-- `--sort`: currently fixed to `total_price_asc`
-- `--output`: currently fixed to `json`
-- `--evidence-dir`: optional screenshot evidence directory; use only when user explicitly asks for screenshots/proof
-- `--continue-on-error`: continue when one platform fails and report warning/status
-
-#### Flight Shot Options
-
-- `--platform`: `qunar|jd|ctrip|tongcheng|fliggy`
-- `--flight-no`: target flight number, e.g. `3U6354`
-- `--from` / `--to` / `--date`: optional route/date to auto-open result page before locating
-- `--output`: optional PNG output path
-- `--full-page`: capture full-page screenshot (default viewport screenshot)
-- `--wait-ms`: wait after scroll and before screenshot
-- `--max-scrolls`: fallback viewport scan rounds when full snapshot cannot locate ref
-- `--scroll-step`: fallback scroll pixels per round
-
-Behavior notes:
-- Locator is **snapshot-first**: it scans selector-scoped/full snapshots to find a nearby `ref` for the target flight number, then `scrollIntoView` and screenshots.
-- If snapshot cannot return a usable ref, it falls back to HTML row selectors (`ctrip/qunar/tongcheng/fliggy`) and retries scroll+shot.
-- For **Fliggy**, the notify popup (`我知道了`) is auto-dismissed before locating and again before screenshot.
-- `flight shot` is not part of default flow for ranking/reporting; use it only for explicit screenshot requests.
-
-#### Flight Query Output Contract
-
-`flight query` returns a JSON object with these top-level fields:
-- `query`: normalized input parameters
-- `results`: merged and sorted flights (by `price_tax_included` asc)
-- `platform_result_urls`: direct result-page URL hints for each queried platform
-- `platform_status`: per-platform attempts, parse count, qualified count, last url/title
-- `evidence` (optional): screenshot path/error and final page metadata per platform when `--evidence-dir` is set
-- `warnings`: non-fatal issues (stateful pages, platform failures, alias fallbacks)
-
-Recommended sequence:
-1. `flight code` to normalize city -> IATA.
-2. `flight url` to verify each platform result URL.
-3. `flight query` for single/all-platform extraction and ranking.
-
-#### Multi-day Query Execution Rule
-
-- For date ranges, execute one day per command (`--date` is always a single date).
-- Set an explicit per-day timeout with global `-t` (recommended `90000-120000` ms).
-- In batch mode, always use `--continue-on-error` so one platform/day failure does not block others.
-- Save one JSON file per day first, then merge/sort in post-processing.
-
-Example:
+Navigation:
 
 ```bash
-for d in 2026-02-21 2026-02-22 2026-02-23; do
-  browser-cli -t 120000 flight query \
-    --platform all \
-    --from INC --to HGH \
-    --date "$d" \
-    --start 06:00 --end 18:00 \
-    --direct-only \
-    --sort total_price_asc \
-    --top 10 \
-    --output json \
-    --continue-on-error \
-    > "artifacts/flight_tasks/inc-hgh-$d.json"
-done
+browser-cli navigate <url>
+browser-cli back
+browser-cli forward
+browser-cli reload
+browser-cli wait --ms 1000
+browser-cli wait --selector ".loaded"
+browser-cli wait --text "Done"
 ```
 
-#### Round-trip Planning Rule (All Platforms)
-
-When users ask for a full trip plan (outbound + return), run **two one-way queries** and rank after merge:
-
-1. Outbound: `{FROM_IATA} -> {TO_IATA}` on `{out_date}`
-2. Return: `{TO_IATA} -> {FROM_IATA}` on `{ret_date}`
-3. Keep constraints aligned across both legs (`--start/--end`, `--direct-only`, `--continue-on-error`)
-4. Save each leg to its own JSON file, then compute:
-   - Best cross-platform round-trip total
-   - Best single-platform round-trip total (same app for both legs)
-
-Example:
+Snapshots and element refs:
 
 ```bash
-mkdir -p artifacts/flight_tasks
+browser-cli snapshot
+browser-cli snapshot --selector ".main" --max-refs 120 --max-chars 20000
+browser-cli snapshot --no-interactive --no-compact --full-page
+```
 
-browser-cli -t 180000 flight query \
+Element actions:
+
+```bash
+browser-cli click e5
+browser-cli fill "input[name=email]" "user@example.com"
+browser-cli input-text e3 "rich editor text" --clear
+browser-cli shadow-input "message" --submit
+browser-cli press Enter
+browser-cli scroll down --amount 1000
+```
+
+Continuous action sequences:
+
+```bash
+browser-cli sequence '[
+  {"action":"click","ref":"e5","label":"choice A"},
+  {"action":"click","ref":"e9","label":"choice B"},
+  {"action":"click","ref":"button[type=submit]","label":"submit"}
+]'
+
+browser-cli sequence --delay 250 --file actions.json
+browser-cli sequence --continue-on-error '[{"action":"click","ref":"e1"},{"action":"click","ref":"e2"}]'
+```
+
+Sequence step format:
+
+```json
+{"action":"click","ref":"e5","label":"optional note"}
+{"action":"fill","ref":"input[name=email]","text":"user@example.com"}
+{"action":"wait","params":{"selector":".loaded"}}
+{"action":"scroll","params":{"direction":"down","amount":800}}
+```
+
+Information:
+
+```bash
+browser-cli get-title
+browser-cli get-url
+browser-cli get-text e10
+browser-cli get-html ".result" --outer
+browser-cli get-count "a[href]"
+browser-cli is-visible ".modal"
+```
+
+User handoff:
+
+```bash
+browser-cli agent notify \
+  --type user_action_required \
+  --title "需要用户处理" \
+  --message "请在 Why Browser 当前页面完成操作，完成后点击继续"
+
+browser-cli agent takeover-status
+browser-cli agent handoff
+```
+
+During takeover, Why Browser records non-sensitive user operation summaries such as click, input, navigation, submit, key, and scroll. Read `userControl.latestEvent`, `userControl.recentEvents`, and `userControl.lastResult` from `agent takeover-status` or `agent status` to understand what changed before retrying the browser action.
+
+Screenshots, only when explicitly requested:
+
+```bash
+browser-cli screenshot --output artifacts/snap.png
+browser-cli screenshot --full-page --scale 2 --output artifacts/full.png
+```
+
+## Flight Workflow
+
+Normalize cities first:
+
+```bash
+browser-cli flight code --city 杭州
+browser-cli flight code --iata HGH
+```
+
+Check URL generation:
+
+```bash
+browser-cli flight url --platform ctrip --from HGH --to BJS --date 2026-06-01
+```
+
+Query results:
+
+```bash
+browser-cli -t 120000 flight query \
   --platform all \
-  --from {FROM_IATA} --to {TO_IATA} --date {out_date} \
+  --from HGH --to BJS \
+  --date 2026-06-01 \
   --start 06:00 --end 18:00 \
   --direct-only \
-  --top 30 \
+  --top 10 \
   --sort total_price_asc \
   --output json \
-  --continue-on-error \
-  > "artifacts/flight_tasks/{FROM_IATA}-{TO_IATA}-{out_date}.json"
-
-browser-cli -t 180000 flight query \
-  --platform all \
-  --from {TO_IATA} --to {FROM_IATA} --date {ret_date} \
-  --start 06:00 --end 18:00 \
-  --direct-only \
-  --top 30 \
-  --sort total_price_asc \
-  --output json \
-  --continue-on-error \
-  > "artifacts/flight_tasks/{TO_IATA}-{FROM_IATA}-{ret_date}.json"
-```
-
-Only when user explicitly asks for screenshots/evidence:
-
-```bash
-browser-cli -t 180000 flight query \
-  --platform all \
-  --from {FROM_IATA} --to {TO_IATA} --date {out_date} \
-  --output json \
-  --evidence-dir "artifacts/flight_tasks/evidence" \
   --continue-on-error
 ```
 
-Quality gate before final recommendation:
-- Check `platform_status` for each leg; report failed/partial platforms explicitly.
-- Include `platform_result_urls` in final user-facing output.
-- Include `evidence.*.screenshot_path` only when `--evidence-dir` is explicitly enabled by user request.
-- If obvious anomaly prices appear (for example unrealistic outliers like tax-only values), filter them out before ranking and mark this assumption in output.
-- Always present at least two recommendation styles when possible:
-  - Cheapest total (may be cross-platform)
-  - Lowest-cost same-platform plan (better booking convenience)
-
-### City Code References
-
-- Human-readable reference: `browser-cli/references/city-codes.cn.md`
-- Machine-readable source: `browser-cli/references/city-codes.cn.json`
-- CLI runtime copy: `cli-tools/src/browser-cli/data/city-codes.cn.json`
-- Default matching strategy: `aliases -> city_zh/city_en -> iata`
-
-## Element Reference (`<ref>`)
-
-Two formats supported:
-
-1. **Snapshot refs**: `e1`, `e2`, `e3` (from `snapshot` output)
-   Also supports `@e1` format.
-2. **CSS selectors**: `#id`, `.class`, `input[name="email"]`
-
-## Output Format
-
-All commands output JSON:
-
-```json
-{"success": true, "data": {...}}
-{"success": false, "error": "..."}
-```
-
-## Common Workflows
-
-### Snapshot-First Extraction (Default)
-
-For scraping tasks, default to a **single full snapshot first** to avoid too many low-value retries.
+Only capture flight evidence when explicitly requested:
 
 ```bash
-# 1) First pass: capture as much as possible in one shot
-browser-cli snapshot --full-page --max-chars 20000 > snap.json
-
-# 2) Check whether this snapshot is already usable
-jq '.data.stats' snap.json
-jq -r '.data.snapshot' snap.json
-
-# 3) Only if too long/noisy/truncated, switch to scoped extraction
-browser-cli snapshot --selector ".result-list" --full-page --max-chars 12000
-browser-cli get-html ".result-list" --outer
-browser-cli get-text ".result-list"
+browser-cli flight shot \
+  --platform fliggy \
+  --flight-no 3U6354 \
+  --from INC --to HGH \
+  --date 2026-06-01 \
+  --output artifacts/evidence/fliggy-3U6354.png
 ```
 
-Practical rules:
-- First extraction attempt should be one full snapshot; do not start with many `get-count` probes.
-- For flight sites with stable result URLs, prefer **direct result-page navigation first** (skip homepage form interactions).
-- If `data.stats.truncated=false` and key rows/prices are already present, use it directly.
-- If `truncated=true`, content is noisy, or key fields are missing, then move to selector-based snapshot and `get-html` parsing.
-- `truncated=false` does not guarantee useful content: virtualization/lazy render can still hide key rows.
-- Prefer one clear fallback path over repeated blind retries.
-
-### Platform Failure Recovery (Required)
-
-When any platform extraction fails once, do not stop immediately. Run **2 retries with different methods** before concluding failure.
-
-Failure signals:
-- Key list selector count is `0` (or only header/footer content is captured)
-- `Element not found` / stale ref errors keep appearing
-- Page URL/title is correct but no parseable rows (`time + price + flight no`) are available
-- Only shell/loading DOM is returned
-
-Mandatory policy:
-- Total attempts per platform: `3` (`initial + retry-1 + retry-2`)
-- `retry-1` must broaden capture scope (not just repeat the same command)
-- `retry-2` must switch interaction strategy (URL/form, selector/ref, or desktop/mobile variant)
-- After each attempt, record `url`, `title`, one evidence snapshot (`snapshot` or `get-text/get-html body`)
-
-Retry-1 (generic broad capture):
-```bash
-browser-cli wait --ms 3000
-browser-cli snapshot --full-page --max-chars 120000 --max-refs 400 --no-interactive --no-compact
-browser-cli get-text "body"
-browser-cli get-html "body" --outer
-```
-
-Retry-2 (generic strategy switch, choose one or more):
-```bash
-# A) direct result URL <-> homepage form flow switch
-# B) snapshot refs click <-> CSS selector click switch
-# C) selector-scoped extraction <-> full body extraction switch
-# D) desktop result URL <-> mobile result URL switch (if desktop keeps returning shell)
-browser-cli tabs
-browser-cli get-url
-browser-cli get-title
-```
-
-Only mark a platform as failed after these retries are exhausted with evidence.
-
-Placeholder conventions (flight examples):
-- Always use placeholders in this skill; do not hardcode specific routes or dates in reusable instructions.
-- `{from_iata_lc}` / `{to_iata_lc}`: lower-case 3-letter IATA codes.
-- `{FROM_IATA}` / `{TO_IATA}`: upper-case 3-letter IATA codes.
-- `{dep_date}`: departure date in `YYYY-MM-DD`.
-- `{dep_city_zh}` / `{arr_city_zh}`: Chinese city names for URL params that require city text.
-
-### Result-URL First (Flights)
-
-When route/date are already known, use `flight url` to generate platform URLs first, then navigate directly before trying form operations.
-
-```bash
-browser-cli flight url --platform ctrip --from {FROM_IATA} --to {TO_IATA} --date {dep_date}
-browser-cli flight url --platform qunar --from {FROM_IATA} --to {TO_IATA} --date {dep_date}
-browser-cli flight url --platform tongcheng --from {FROM_IATA} --to {TO_IATA} --date {dep_date}
-browser-cli flight url --platform fliggy --from {FROM_IATA} --to {TO_IATA} --date {dep_date}
-browser-cli flight url --platform jd --from {FROM_IATA} --to {TO_IATA} --date {dep_date}
-```
-
-Then, if needed, use explicit navigation URLs:
-
-```bash
-# Ctrip
-browser-cli navigate "https://flights.ctrip.com/online/list/oneway-{from_iata_lc}-{to_iata_lc}?depdate={dep_date}"
-
-# Qunar
-browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport={dep_city_zh}&searchArrivalAirport={arr_city_zh}&searchDepartureTime={dep_date}&startSearch=true"
-
-# Tongcheng (LY)
-browser-cli navigate "https://www.ly.com/flights/itinerary/oneway/{FROM_IATA}-{TO_IATA}?date={dep_date}"
-
-# JD (stateful result page, usually entered after click-search)
-browser-cli navigate "https://jipiao.m.jd.com/flightList"
-```
-
-Practical notes:
-- Direct URLs reduce invalid clicks, popup interference, and input-method issues on homepage forms.
-- After direct navigation, still run `snapshot/get-text/get-html` checks to confirm actual list/no-data status.
-- In this workflow, **Qunar + JD are login-first sites**. If not logged in, pause extraction.
-- If login is required, ask user: `跳过该站点` or `先登录后继续` before further actions.
-- JD `/flightList` is strongly state-dependent; URL params are often ignored. Prefer home popup workflow (select dep/arr/date, then click search).
-- If redirected to `plogin.m.jd.com`, complete login first, then resume extraction.
-
-### Form Automation
-
-```bash
-browser-cli navigate https://example.com/form
-browser-cli wait --selector "#email"
-browser-cli fill "#email" "user@example.com"
-browser-cli fill "#password" "secret123"
-browser-cli click "#submit"
-```
-
-### Rich Text Editor Input (Xiaohongshu, Notion visible editors)
-
-```bash
-# Use input-text for contentEditable rich text editors
-browser-cli navigate https://editor.example.com
-browser-cli snapshot
-browser-cli click e5                         # Click to focus editor area
-browser-cli input-text e5 "Hello World"      # Type with keyboard simulation
-browser-cli input-text e5 "New content" --clear  # Clear and type
-```
-
-### Shadow DOM Input (Gemini, Google Apps, sites using Web Components)
-
-```bash
-# Use shadow-input when snapshot can't see elements (Shadow DOM encapsulation)
-browser-cli navigate https://gemini.google.com
-browser-cli shadow-input "画一只可爱的猫" --submit    # Type and press Enter
-browser-cli shadow-input "Hello" --clear --submit    # Clear, type, and submit
-browser-cli shadow-input "text" --selector "textarea"  # Custom selector
-browser-cli shadow-input "message" --submit --submit-mode auto --retry 3
-```
-
-### Image Extraction & Download
-
-```bash
-# Find all images on page
-browser-cli eval findImages
-
-# Download the largest image
-browser-cli eval downloadLargestImage
-
-# Download specific image
-browser-cli eval "downloadImage:https://example.com/image.jpg"
-```
-
-### Data Extraction
-
-```bash
-browser-cli snapshot > page.json
-browser-cli get-text ".product-title"
-browser-cli get-attr ".product-image" "src"
-browser-cli get-count "a[href]"
-```
-
-### Flight Search Experience (Ctrip)
-
-For Ctrip flight result pages, prefer **snapshot-first + lazy-load completion + container parsing**.
-
-```bash
-# 1) Navigate and wait for async render
-browser-cli navigate "https://flights.ctrip.com/online/list/oneway-{from_iata_lc}-{to_iata_lc}?depdate={dep_date}"
-browser-cli wait --ms 5000
-
-# 2) First pass: full snapshot
-browser-cli snapshot --full-page --max-chars 20000
-
-# 3) If key rows/prices are missing, switch to list container
-browser-cli get-count ".flight-list"
-browser-cli get-text ".flight-list"
-browser-cli get-html ".flight-list" --outer
-
-# 4) Trigger lazy loading (repeat scroll+count until count is stable)
-browser-cli get-count ".flight-item"
-browser-cli scroll down --amount 3000
-browser-cli wait --ms 2000
-browser-cli get-count ".flight-item"
-
-# 5) Export after final load state
-browser-cli get-text ".flight-list"
-browser-cli get-html ".flight-list" --outer
-```
-
-Practical notes:
-- Ctrip supports direct one-way result URL: `/online/list/oneway-{from}-{to}?depdate=YYYY-MM-DD`.
-- In multi-platform loops, retries should re-open the Ctrip result URL first; avoid reusing a page state left by another platform.
-- Top-level `snapshot` may show mostly header/footer even when `truncated=false`; do not assume data is complete.
-- `.flight-list` snapshot can contain mostly "订票" buttons; use `get-text`/`get-html` for actual rows.
-- If first attempt returns no rows, wait and retry (`wait --ms 2000`) because Ctrip is async-heavy.
-- `get-count ".flight-item"` is a load-progress signal, not final truth (may include hidden/expanded rows).
-- In practice `get-count ".flight-item"` can jump after lazy loading (for example `8 -> 20 -> 31 -> 51`); run scroll+wait+count loops until count is stable for at least 2 rounds.
-- Do not use a single capture as final source. Export multiple `.flight-list` HTML snapshots and pick the one with the largest `<div class="flight-item domestic">` row count for parsing.
-- It is normal that `get-count ".flight-item"` is higher than parsed flight rows (expanded fare blocks / hidden nodes). Final sample size should be based on parsed row count from HTML.
-- Prefer final row count from exported HTML (`<div class=\"flight-item domestic\">` count) or `get-text` "订票" count.
-- Parse price from structured HTML fields like `<dfn>¥</dfn>123`; avoid relying only on visual animated digits.
-- A practical route-type heuristic:
-  - `arrow-transfer` / `transfer-duration` => 中转
-  - contains `经停` => 经停
-  - contains `通程` => 通程
-  - otherwise => 直飞
-
-### Flight Search Experience (Fliggy)
-
-For Fliggy (`https://www.fliggy.com/?tab=flight&_er_static=true`), use **staged extraction** because the page is SPA-style and often renders asynchronously.
-
-```bash
-# 1) Navigate and give first paint time
-browser-cli navigate "https://www.fliggy.com/?tab=flight&_er_static=true"
-browser-cli wait --ms 4000
-
-# 2) First pass: full snapshot
-browser-cli snapshot --full-page --max-chars 20000
-
-# 3) If full snapshot is too long/noisy, switch to scoped snapshot
-browser-cli get-count ".m-airfly-lst"
-browser-cli snapshot --selector ".m-airfly-lst" --full-page --max-chars 8000
-
-# 4) Pull stable text/html for parsing
-browser-cli get-text ".m-airfly-lst"
-browser-cli get-html ".m-airfly-lst"
-```
-
-Practical notes:
-- Prefer container-scoped snapshots on Fliggy result pages to avoid noisy header/footer refs.
-- For Xi'an routes on Fliggy result URLs, `depCity` usually needs city code `SIA` (airport code `XIY` may return empty lists).
-- If selector count is `0`, retry after `wait --ms 2000` and run `snapshot` again to rediscover updated refs.
-- For automated parsing, extract flight rows from scoped HTML rather than relying only on visual text.
-- If a visible button click does not trigger SPA behavior, reload the Chrome extension after updates so the latest full mouse-event click strategy is active.
-- Prefer price fields in HTML (e.g., `data-price`, JSON price fields, or explicit `¥1234` in row HTML).
-- Newer extension builds use trusted click first; if trusted click is unavailable (for example debugger is occupied), rerun after closing DevTools and retry.
-
-### Flight Search Experience (Qunar)
-
-For Qunar (`https://flight.qunar.com/`), treat result extraction as a **paginated task** and always verify whether page 2+ exists.
-
-```bash
-# 1) Attempt A: direct result page
-browser-cli navigate "https://flight.qunar.com/site/oneway_list.htm?searchDepartureAirport={dep_city_zh}&searchArrivalAirport={arr_city_zh}&searchDepartureTime={dep_date}&startSearch=true"
-browser-cli wait --ms 4000
-
-# 2) First pass: normal extraction
-browser-cli snapshot --full-page --max-chars 24000
-browser-cli get-count ".b-airfly"
-browser-cli get-count ".m-page"
-browser-cli get-html ".m-airfly-lst" --outer
-
-# 3) Retry-1 fallback: body-level extraction (for shell/selector-miss pages)
-browser-cli snapshot --full-page --max-chars 120000 --max-refs 400 --no-interactive --no-compact
-browser-cli get-text "body"
-browser-cli get-html "body" --outer
-
-# 4) Pagination is mandatory when page links exist
-browser-cli click "a[data-pager-pageno=\"2\"]"
-browser-cli wait --ms 2000
-browser-cli get-text "body"
-browser-cli get-html "body" --outer
-
-browser-cli click "a[data-pager-pageno=\"3\"]"
-browser-cli wait --ms 2000
-browser-cli get-text "body"
-browser-cli get-html "body" --outer
-```
-
-Practical notes:
-- In this workflow, Qunar should be treated as login-required before extraction.
-- If not logged in (for example redirected to passport/login page), ask user whether to skip Qunar or login first.
-- Qunar supports direct one-way result URL with query params; prefer direct open when route/date is known.
-- `.m-airfly-lst` can be empty on some renders while flight rows still exist in `div.b-airfly`; use body HTML fallback.
-- Header-heavy pages can make interactive snapshot look empty. In that case, force `--no-interactive --no-compact` and parse from `body`.
-- Always check pager (`.m-page`); if `2` / `3` / `下一页` exists, those pages are mandatory.
-- Prefer pager click by CSS selector (`a[data-pager-pageno="2"]`) rather than stale `e*` refs.
-- Prefer parsing price from `p.prc[aria-label="报价：xxxx元"]` or `.fix_price[title]`; avoid animated digit fragments.
-- Transfer routes can be detected from transfer text like `转{中转城市}`; direct routes usually have no transfer block.
-- Also treat `停留X小时` and `转机时间` markers as non-direct (these commonly appear in multi-leg rows).
-- Keep output structured by page (`page=1/2/3`) first, then merge/sort by price.
-
-### Flight Search Experience (Tongcheng / LY)
-
-For Tongcheng (`https://www.ly.com/flights/home`), direct result URLs are stable and should be preferred.
-
-```bash
-# 1) Direct navigation to one-way result page
-browser-cli navigate "https://www.ly.com/flights/itinerary/oneway/{FROM_IATA}-{TO_IATA}?date={dep_date}"
-browser-cli wait --ms 6000
-
-# 2) First pass: full snapshot
-browser-cli snapshot --full-page --max-chars 22000
-
-# 3) Pull list container text/html
-browser-cli get-text ".dataListContainer"
-browser-cli get-html ".dataListContainer" --outer
-
-# 4) Check no-data vs list rows
-browser-cli get-count ".flight-no-data"
-browser-cli get-count ".flight-item"
-```
-
-Practical notes:
-- Tongcheng no-data state is explicit (`.flight-no-data` and text like `没有对应航班`).
-- A valid list usually appears in `.dataListContainer .flight-item` with visible `¥xxx起` price blocks.
-- When parsing HTML, prefer tolerant selectors/regex like `class="flight-item-name"[^>]*>` because attributes are often reordered/injected.
-- For zero-result routes, verify both DOM text and embedded state data (`book1.flightLists: []`) when needed.
-- Date text in list header (for example `{MM}月{DD}日`) should match requested date before reporting results.
-
-### Flight Search Experience (JD / 京东机票)
-
-For JD flight (`https://jipiao.m.jd.com/`), use **home popup-search setup** (dep/arr/date must be selected from popups).
-
-```bash
-# 1) Open home and wait render
-browser-cli navigate "https://jipiao.m.jd.com/"
-browser-cli wait --ms 6000
-browser-cli snapshot --full-page --max-chars 24000
-
-# 2) Click departure field (index=2) -> city popup
-browser-cli click e2
-browser-cli wait --ms 2000
-browser-cli snapshot --full-page --max-chars 24000
-
-# 3) In popup, fill search input and click result row (must click row, not only fill)
-browser-cli fill e0 "{dep_city_zh}"
-browser-cli wait --ms 1200
-browser-cli snapshot --full-page --max-chars 24000
-browser-cli click e3            # example matched row like "城市 {dep_city_zh} {FROM_IATA} 中国"
-browser-cli wait --ms 2500
-
-# 4) Click arrival field (index=4) -> popup -> fill/select
-browser-cli click e4
-browser-cli wait --ms 2000
-browser-cli snapshot --full-page --max-chars 24000
-browser-cli fill e0 "{arr_city_zh}"
-browser-cli wait --ms 1200
-browser-cli snapshot --full-page --max-chars 24000
-browser-cli click e3            # example matched row
-browser-cli wait --ms 2500
-
-# 5) Click date field (index=5) -> date popup -> click target date cell
-browser-cli click e5
-browser-cli wait --ms 2000
-browser-cli snapshot --full-page --max-chars 26000
-browser-cli click e5            # example target cell for {dep_date}
-browser-cli wait --ms 2500
-
-# 6) Click search
-browser-cli click e10
-browser-cli wait --ms 8000
-browser-cli get-url             # expected: .../flightList
-browser-cli snapshot --full-page --max-chars 32000
-```
-
-Practical notes:
-- In this workflow, JD should be treated as login-required before extraction.
-- If redirected to login, ask user whether to skip JD or login first, then continue.
-- JD may redirect to login (`plogin.m.jd.com/login?...returnurl=...`); login first, then continue.
-- JD city/date pickers are popup-based. `fill` alone is not enough; you must click a matched popup row to apply selection.
-- Popup result rows are often composite labels (for example `城市 {city_zh} {IATA} 中国`), not pure city text.
-- Re-run `snapshot` before every click in popup; refs are short-lived and easy to become stale.
-- A robust pattern is: `snapshot -> resolve ref -> click -> wait -> snapshot` for each field.
-- If home-page date click is unstable, switch to `flightList -> 更多日期` calendar flow, select target day there, then parse list.
-- If first search click stays on home page, click `飞机票查询` one more time and verify URL becomes `/flightList`.
-- If result page shows `未获取到航班信息，请稍后重试`, click `重新搜索` once before concluding no data.
-- Recent JD failures are mostly popup city/date selection state issues, not hard command timeouts.
-- Verify home summary line and date text are correct before search (route `{dep_city_zh} -> {arr_city_zh}`, date `{dep_date}`).
-- Flight row text often includes two prices like `¥460 ¥429 已省31`; use the latter as current displayed adult price.
-- Labels like `含共享` indicate codeshare flights; keep this flag in structured output when needed.
-
-### Page Scrolling
-
-```bash
-browser-cli scroll down --amount 2000
-browser-cli scroll-into-view "#footer"
-```
-
-## Global Options
-
-| Option | Description | Default |
-|--------|-------------|---------|
-| `-t, --timeout <ms>` | Command timeout | 30000 |
-
-## Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| Daemon won't start | Check ports 19222/19223: `lsof -i :19222` |
-| Extension not connected | Reload extension, check status |
-| Command timeout | Increase timeout: `-t 120000` (especially for flight pages) |
-| Element not found | Run `snapshot` first, use `wait --selector` |
-| Redirected to login page | Complete login manually, then continue from result page/home and rerun `snapshot` |
-| Qunar/JD not logged in | Ask user `skip` or `login first`, then continue only after user choice |
-| Any platform extraction failed once | Run mandatory retries: retry-1 broad capture (`snapshot --no-interactive` + `get-text/get-html body`), retry-2 switch method (URL/form, selector/ref, desktop/mobile) |
-| Qunar selector returns 0 but route URL is correct | Use `get-text/get-html body`, parse `div.b-airfly`, and read price from `aria-label` / `.fix_price[title]` |
-| JD city/date not applied | In popup: fill search input, then click matched row/date cell to commit selection |
-| JD search click has no navigation | Click `飞机票查询` again and verify URL is `/flightList` |
-| JD shows `未获取到航班信息` | Click `重新搜索` once, then re-check list before concluding no flights |
-| Rich text editor not working | Try `input-text` instead of `fill` |
-| Shadow DOM elements invisible | Use `shadow-input` command |
-| Image download fails | Check if URL is accessible, try `eval findImages` first |
+## References
+
+- Use `examples.md` for longer command examples.
+- Use `references/city-codes.cn.md` for city-code dataset notes.
+- Use `references/maintenance.md` for repo-specific maintenance and verification details.

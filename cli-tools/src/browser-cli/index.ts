@@ -21,6 +21,7 @@ import { registerFlightCommands } from './commands/flight.js';
 import { registerScreenshotCommand } from './commands/screenshot.js';
 import { registerAgentCommands } from './commands/agent.js';
 import { registerTraceCommands } from './commands/trace.js';
+import { registerSequenceCommand } from './commands/sequence.js';
 
 const program = new Command();
 
@@ -92,6 +93,7 @@ Commands by Category:
                                   --output <path>    Save PNG file to local path
 
   Element Interaction:
+    sequence [actions]            Run multiple actions sequentially from JSON
     click <ref>                   Click element
     dblclick <ref>                Double-click element
     hover <ref>                   Hover over element
@@ -142,6 +144,7 @@ Examples:
   browser-cli navigate https://example.com    # Open website
   browser-cli snapshot                        # Get page DOM with refs
   browser-cli click e5                        # Click element ref "e5"
+  browser-cli sequence '[{"action":"click","ref":"e1"},{"action":"click","ref":"e2"}]'
   browser-cli fill e3 "hello@example.com"     # Fill input field
   browser-cli press Enter                     # Press Enter key
   browser-cli scroll down --amount 1000       # Scroll down 1000px
@@ -176,6 +179,7 @@ registerTraceCommands(program);
 
 // Register all browser commands
 registerSnapshotCommand(program);
+registerSequenceCommand(program);
 registerElementCommands(program);
 registerKeyCommands(program);
 registerScrollCommands(program);
