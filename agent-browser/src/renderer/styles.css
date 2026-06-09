@@ -57,7 +57,7 @@ button {
 
 .topbar {
   display: grid;
-  grid-template-columns: 148px auto minmax(180px, 1fr) auto auto auto;
+  grid-template-columns: 148px auto minmax(180px, 1fr) auto;
   align-items: center;
   gap: 9px;
   padding: 10px 10px 8px 84px;
@@ -71,7 +71,6 @@ button {
 
 .nav,
 .address,
-.status-pill,
 .takeover-btn,
 .text-btn {
   -webkit-app-region: no-drag;
@@ -115,7 +114,6 @@ button {
 
 .icon-btn,
 .text-btn,
-.status-pill,
 .new-tab,
 .tab {
   height: var(--button-h);
@@ -141,7 +139,6 @@ button {
 
 .icon-btn:hover,
 .text-btn:hover,
-.status-pill:hover,
 .new-tab:hover,
 .tab:hover {
   background: #fff;
@@ -172,60 +169,6 @@ button {
 #startInput:focus {
   border-color: #9bb7ff;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.10);
-}
-
-.status-pill {
-  min-width: 94px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 10px;
-  color: var(--muted);
-  font-weight: 560;
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent-2);
-  box-shadow: 0 0 0 3px rgba(21, 154, 122, 0.12);
-}
-
-.status-pill.locked .status-dot {
-  background: var(--amber);
-  box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.12);
-}
-
-.status-pill.paused .status-dot,
-.status-pill.offline .status-dot {
-  background: var(--danger);
-  box-shadow: 0 0 0 3px rgba(201, 52, 42, 0.12);
-}
-
-.status-pill.attention {
-  color: #8a4b08;
-  border-color: rgba(180, 83, 9, 0.32);
-  background: linear-gradient(180deg, #fffaf0, #fff3d8);
-}
-
-.status-pill.attention .status-dot {
-  background: var(--amber);
-  animation: attention-dot 1.15s ease-in-out infinite;
-  box-shadow: 0 0 0 4px rgba(180, 83, 9, 0.16);
-}
-
-.status-pill.takeover {
-  color: #116e5d;
-  border-color: rgba(21, 154, 122, 0.34);
-  background: linear-gradient(180deg, #f3fbf8, #e6f7f1);
-}
-
-.status-pill.takeover .status-dot {
-  background: var(--accent-2);
-  animation: attention-dot 1.15s ease-in-out infinite;
-  box-shadow: 0 0 0 4px rgba(21, 154, 122, 0.14);
 }
 
 .text-btn {
@@ -261,6 +204,22 @@ button {
 .takeover-btn:disabled {
   opacity: 0.48;
   cursor: default;
+}
+
+.icon-btn:disabled,
+.text-btn:disabled,
+.new-tab:disabled,
+.start-search button:disabled,
+#addressInput:disabled,
+#startInput:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+#addressInput:disabled,
+#startInput:disabled {
+  background: #eeeeea;
+  color: var(--faint);
 }
 
 .tabbar {
@@ -771,17 +730,13 @@ button {
 
 @media (max-width: 720px) {
   .topbar {
-    grid-template-columns: minmax(120px, 1fr) auto auto auto;
+    grid-template-columns: minmax(120px, 1fr) auto;
     padding-left: 78px;
   }
 
   .brand,
   .nav {
     display: none;
-  }
-
-  .status-pill {
-    min-width: 78px;
   }
 
   .text-btn {

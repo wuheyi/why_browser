@@ -21,6 +21,7 @@ class ActionExecutor {
     this.traceRecorder = traceRecorder;
     this.locked = false;
     this.paused = false;
+    this.controlMode = 'user';
     this.currentAction = null;
     this.attention = null;
     this.userControl = {
@@ -35,6 +36,7 @@ class ActionExecutor {
     return {
       locked: this.locked,
       paused: this.paused,
+      controlMode: this.controlMode,
       currentAction: this.currentAction,
       attention: this.attention,
       userControl: this.userControl
@@ -78,6 +80,7 @@ class ActionExecutor {
     this.uiWindow.updateRuntimeState({
       locked: this.locked,
       paused: this.paused,
+      controlMode: this.controlMode,
       currentAction: this.currentAction,
       attention: this.attention,
       userControl: this.userControl
@@ -86,19 +89,19 @@ class ActionExecutor {
 
   async startUserTakeover(params = {}) {
     this.paused = true;
+    this.controlMode = 'user';
     this.locked = false;
     this.currentAction = null;
-    const type = ATTENTION_TYPES.has(String(params.type || '')) ? String(params.type) : 'user_takeover';
-    const defaultTitle = '用户接管中';
-    const defaultMessage = 'AI 已暂停，页面已交给用户操作。用户完成后点击“交还 AI”。';
-    const attention = this.normalizeAttention({
-      ...params,
-      type,
-      level: params.level || 'warning',
-      shortLabel: params.shortLabel || '用户接管',
-      title: params.title || defaultTitle,
-      message: params.message || defaultMessage
-    });
+    const attention = params.silent === true
+      ? null
+      : this.normalizeAttention({
+          ...params,
+          type: ATTENTION_TYPES.has(String(params.type || '')) ? String(params.type) : 'user_takeover',
+          level: params.level || 'warning',
+          shortLabel: params.shortLabel || '用户接管',
+          title: params.title || '用户接管中',
+          message: params.message || 'AI 已暂停，页面已交给用户操作。用户完成后点击“交还 AI”。'
+        });
     const takeover = this.tabManager.startUserTakeover(params.reason || params.source || 'user_requested', attention);
     this.userControl = {
       ...takeover,
@@ -107,7 +110,6 @@ class ActionExecutor {
     };
     this.attention = attention;
     await this.setLocked(false);
-    await this.setAttention(this.attention);
     this.traceRecorder.record({ type: 'takeover:start', userControl: this.userControl, attention: this.attention });
     return { success: true, paused: true, attention: this.attention, userControl: this.userControl };
   }
@@ -115,6 +117,7 @@ class ActionExecutor {
   async finishUserTakeover(params = {}) {
     const result = this.tabManager.finishUserTakeover();
     this.paused = params.keepPaused === true;
+    this.controlMode = 'ai';
     this.locked = false;
     this.currentAction = null;
     this.attention = null;
@@ -124,7 +127,7 @@ class ActionExecutor {
       latestEvent: null,
       eventCount: result.eventCount || 0
     };
-    await this.setLocked(false);
+    await this.setLocked(!this.paused);
     this.traceRecorder.record({ type: 'takeover:end', result });
     return { success: true, paused: this.paused, userControl: this.userControl };
   }
@@ -140,6 +143,7 @@ class ActionExecutor {
     this.uiWindow.updateRuntimeState({
       locked: this.locked,
       paused: this.paused,
+      controlMode: this.controlMode,
       currentAction: this.currentAction,
       attention: this.attention,
       userControl: this.userControl
@@ -312,8 +316,9 @@ class ActionExecutor {
         return await this.finishUserTakeover({ source: 'resume' });
       }
       this.paused = false;
+      this.controlMode = 'ai';
       this.attention = null;
-      await this.setLocked(false);
+      await this.setLocked(true);
       return { success: true, paused: false };
     }
     if (action === 'agentTakeover') {
@@ -324,6 +329,7 @@ class ActionExecutor {
     }
     if (action === 'agentAttention') {
       this.paused = true;
+      this.controlMode = 'user';
       await this.setLocked(false);
       const attention = this.normalizeAttention(params);
       await this.setAttention(attention);
@@ -336,12 +342,7 @@ class ActionExecutor {
       return { success: true, attention: null };
     }
     if (this.userControl.active) {
-      return {
-        success: false,
-        code: 'USER_TAKEOVER_ACTIVE',
-        error: '用户正在接管 Why Browser，AI 已暂停等待用户交还控制权',
-        userControl: this.userControl
-      };
+      await this.finishUserTakeover({ source: 'ai-command' });
     }
     if (this.paused) return { success: false, error: 'Agent browser is paused' };
 
@@ -519,7 +520,7 @@ class ActionExecutor {
       this.traceRecorder.record({ type: 'action:error', action, error: message, durationMs: Date.now() - startedAt });
       return { success: false, error: message };
     } finally {
-      if (lockAction) await this.setLocked(false);
+      if (lockAction) await this.setLocked(this.controlMode === 'ai' && !this.paused);
     }
   }
 

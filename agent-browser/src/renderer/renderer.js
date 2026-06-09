@@ -10,14 +10,12 @@ const addressForm = document.getElementById('addressForm');
 const addressInput = document.getElementById('addressInput');
 const startForm = document.getElementById('startForm');
 const startInput = document.getElementById('startInput');
+const startSubmitBtn = startForm.querySelector('button[type="submit"]');
 const backBtn = document.getElementById('backBtn');
 const forwardBtn = document.getElementById('forwardBtn');
 const reloadBtn = document.getElementById('reloadBtn');
 const newTabBtn = document.getElementById('newTabBtn');
 const takeoverBtn = document.getElementById('takeoverBtn');
-const stopBtn = document.getElementById('stopBtn');
-const statusPill = document.getElementById('statusPill');
-const statusText = document.getElementById('statusText');
 const attentionBanner = document.getElementById('attentionBanner');
 const attentionTitle = document.getElementById('attentionTitle');
 const attentionMessage = document.getElementById('attentionMessage');
@@ -172,19 +170,19 @@ function renderStatus(runtime = {}) {
   const attention = runtime.attention && typeof runtime.attention === 'object' ? runtime.attention : null;
   const userControl = runtime.userControl && typeof runtime.userControl === 'object' ? runtime.userControl : null;
   const userTakingOver = userControl?.active === true;
-  statusPill.classList.toggle('paused', paused);
-  statusPill.classList.toggle('locked', locked);
-  statusPill.classList.toggle('offline', !connected);
-  statusPill.classList.toggle('attention', Boolean(attention));
-  statusPill.classList.toggle('takeover', userTakingOver);
-  statusText.textContent = attention
-    ? (attention.shortLabel || '需处理')
-    : paused ? '已暂停' : locked ? formatActionName(runtime.currentAction) : connected ? '就绪' : '离线';
   takeoverBtn.textContent = userTakingOver ? '取消接管' : '接管';
   takeoverBtn.title = userTakingOver ? '取消接管并交还给 AI' : '暂停 AI，接管当前页面操作';
   takeoverBtn.classList.toggle('active', userTakingOver);
   takeoverBtn.classList.toggle('armed', locked && !userTakingOver);
   takeoverBtn.disabled = !connected;
+  const aiControl = connected && !userTakingOver;
+  addressInput.disabled = aiControl;
+  startInput.disabled = aiControl;
+  if (startSubmitBtn) startSubmitBtn.disabled = aiControl;
+  backBtn.disabled = aiControl;
+  forwardBtn.disabled = aiControl;
+  reloadBtn.disabled = aiControl;
+  newTabBtn.disabled = aiControl;
 
   runtimeLabel.textContent = connected
     ? attention
@@ -316,8 +314,6 @@ attentionResumeBtn.addEventListener('click', () => {
   const active = latestState?.runtime?.userControl?.active === true;
   send(active ? 'handoff' : 'resume');
 });
-stopBtn.addEventListener('click', () => send('stop'));
-statusPill.addEventListener('click', () => drawer.classList.toggle('open'));
 drawerCloseBtn.addEventListener('click', () => drawer.classList.remove('open'));
 
 new ResizeObserver(sendLayout).observe(pageStage);

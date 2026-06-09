@@ -116,6 +116,7 @@ function baseRuntimeState() {
     ephemeral: config.ephemeral,
     locked: executorStatus.locked === true,
     paused: executorStatus.paused === true,
+    controlMode: executorStatus.controlMode || 'user',
     currentAction: executorStatus.currentAction || null,
     attention: executorStatus.attention || null,
     userControl: executorStatus.userControl || tabStatus.userTakeover || null,
@@ -164,7 +165,7 @@ function handleUiCommand(type, payload = {}) {
   const run = async () => {
     switch (type) {
       case 'navigate':
-        await actionExecutor.execute('navigate', { url: payload.url });
+        tabManager.navigate(normalizeUrl(payload.url));
         break;
       case 'back':
         tabManager.back();
@@ -192,7 +193,7 @@ function handleUiCommand(type, payload = {}) {
         await actionExecutor.execute('agentResume');
         break;
       case 'takeover':
-        await actionExecutor.execute('agentTakeover', { source: 'toolbar' });
+        await actionExecutor.execute('agentTakeover', { source: 'toolbar', silent: true });
         break;
       case 'handoff':
         await actionExecutor.execute('agentHandoff', { source: 'toolbar' });
@@ -286,6 +287,7 @@ app.whenReady().then(async () => {
   });
 
   tabManager.createTab(normalizeUrl(config.url || 'about:blank'));
+  await actionExecutor.startUserTakeover({ source: 'startup', reason: 'default_user_control', silent: true });
 
   controlServer = new ControlServer({
     config,
