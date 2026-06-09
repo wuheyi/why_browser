@@ -57,7 +57,7 @@ button {
 
 .topbar {
   display: grid;
-  grid-template-columns: 148px auto minmax(180px, 1fr) auto auto auto auto;
+  grid-template-columns: 148px auto minmax(180px, 1fr) auto auto auto;
   align-items: center;
   gap: 9px;
   padding: 10px 10px 8px 84px;
@@ -512,8 +512,8 @@ button {
 .start-panel {
   position: absolute;
   left: 50%;
-  top: 42%;
-  width: min(540px, calc(100vw - 48px));
+  top: 45%;
+  width: min(680px, calc(100vw - 48px));
   transform: translate(-50%, -50%);
   display: none;
   color: var(--muted);
@@ -552,6 +552,68 @@ button {
   background: #edf4ff;
   color: #1f56c3;
   font-weight: 620;
+}
+
+.home-skill {
+  width: min(620px, 100%);
+  margin: 22px auto 0;
+  padding: 14px 16px 15px;
+  border: 1px solid rgba(21, 154, 122, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 14px 34px rgba(24, 32, 43, 0.08);
+  text-align: left;
+}
+
+.home-skill-top {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.home-skill-top strong {
+  color: var(--text);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.skill-kicker {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid rgba(21, 154, 122, 0.24);
+  border-radius: 999px;
+  color: #116e5d;
+  background: #ecfaf5;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+}
+
+.skill-pipeline {
+  margin-top: 7px;
+  color: #4b5653;
+  font-family: "SF Mono", "Menlo", "Consolas", monospace;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.skill-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.skill-chips span {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fbfbf8;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .drawer {
@@ -667,7 +729,7 @@ button {
 
 @media (max-width: 720px) {
   .topbar {
-    grid-template-columns: minmax(120px, 1fr) auto auto auto auto;
+    grid-template-columns: minmax(120px, 1fr) auto auto auto;
     padding-left: 78px;
   }
 

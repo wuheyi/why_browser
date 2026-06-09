@@ -200,14 +200,19 @@ class ActionExecutor {
     const target = this.tabManager.activeWebContents();
     const targetInfo = await this.getTargetBox(params);
     if (!targetInfo?.success) return targetInfo;
+    const beforeTabCount = this.tabManager.listTabs().length;
+    const beforeActiveTabId = this.tabManager.activeTab()?.id || null;
     const beforeUrl = target.getURL();
     const beforeTitle = target.getTitle();
     await this.cdpInput.clickAt(target, targetInfo.x, targetInfo.y, clickCount, (x, y, down) => this.uiWindow.moveCursor(x, y, down));
     await sleep(80);
     const afterUrl = target.getURL();
     const afterTitle = target.getTitle();
+    const afterTabCount = this.tabManager.listTabs().length;
+    const afterActiveTabId = this.tabManager.activeTab()?.id || null;
+    const openedOrSwitchedTab = beforeTabCount !== afterTabCount || beforeActiveTabId !== afterActiveTabId;
     let fallback = false;
-    if (clickCount === 1 && beforeUrl === afterUrl && beforeTitle === afterTitle) {
+    if (clickCount === 1 && !openedOrSwitchedTab && beforeUrl === afterUrl && beforeTitle === afterTitle) {
       const domResult = await this.runInPage(target, pageScripts.activateElement, params).catch((error) => ({
         success: false,
         error: error instanceof Error ? error.message : String(error)

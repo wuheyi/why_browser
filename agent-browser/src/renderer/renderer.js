@@ -14,7 +14,6 @@ const backBtn = document.getElementById('backBtn');
 const forwardBtn = document.getElementById('forwardBtn');
 const reloadBtn = document.getElementById('reloadBtn');
 const newTabBtn = document.getElementById('newTabBtn');
-const pauseBtn = document.getElementById('pauseBtn');
 const takeoverBtn = document.getElementById('takeoverBtn');
 const stopBtn = document.getElementById('stopBtn');
 const statusPill = document.getElementById('statusPill');
@@ -179,9 +178,8 @@ function renderStatus(runtime = {}) {
   statusText.textContent = attention
     ? (attention.shortLabel || '需处理')
     : paused ? '已暂停' : locked ? formatActionName(runtime.currentAction) : connected ? '就绪' : '离线';
-  pauseBtn.textContent = attention ? '继续' : paused ? '继续' : '暂停';
-  takeoverBtn.textContent = userTakingOver ? '交还 AI' : '接管';
-  takeoverBtn.title = userTakingOver ? '完成用户操作并交还给 AI' : '暂停 AI，接管当前页面操作';
+  takeoverBtn.textContent = userTakingOver ? '取消接管' : '接管';
+  takeoverBtn.title = userTakingOver ? '取消接管并交还给 AI' : '暂停 AI，接管当前页面操作';
   takeoverBtn.classList.toggle('active', userTakingOver);
   takeoverBtn.classList.toggle('armed', locked && !userTakingOver);
   takeoverBtn.disabled = !connected;
@@ -252,6 +250,19 @@ function openUrl(value) {
   addressInput.value = url;
 }
 
+function selectAddressInput() {
+  requestAnimationFrame(() => {
+    addressInput.select();
+  });
+}
+
+addressInput.addEventListener('focus', selectAddressInput);
+addressInput.addEventListener('click', selectAddressInput);
+addressInput.addEventListener('mouseup', (event) => {
+  event.preventDefault();
+  selectAddressInput();
+});
+
 addressForm.addEventListener('submit', (event) => {
   event.preventDefault();
   openUrl(addressInput.value);
@@ -266,10 +277,6 @@ backBtn.addEventListener('click', () => send('back'));
 forwardBtn.addEventListener('click', () => send('forward'));
 reloadBtn.addEventListener('click', () => send('reload'));
 newTabBtn.addEventListener('click', () => send('newTab'));
-pauseBtn.addEventListener('click', () => {
-  const paused = latestState?.runtime?.paused === true;
-  send(paused ? 'resume' : 'pause');
-});
 takeoverBtn.addEventListener('click', () => {
   const active = latestState?.runtime?.userControl?.active === true;
   send(active ? 'handoff' : 'takeover');
