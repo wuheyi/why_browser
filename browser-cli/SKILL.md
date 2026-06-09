@@ -8,11 +8,12 @@ description: Automate and maintain the local Why Browser/browser automation stac
 Use this skill for the local browser automation stack:
 
 ```text
-browser-cli -> daemon HTTP:19223 -> Why Browser control API
+~/.browser-use-cli/bin/browser-cli -> daemon HTTP:19223 -> Why Browser control API
 ```
 
 ## Operating Rules
 
+- Use the bundled user CLI at `~/.browser-use-cli/bin/browser-cli` when it exists. In command examples below, `browser-cli` means that path first, with PATH `browser-cli` only as a fallback.
 - Prefer structured browser data over screenshots. Use `snapshot`, `get-text`, `get-html`, or `flight query` unless the user explicitly asks for visual proof.
 - Keep command output machine-readable. `browser-cli` commands return one JSON object per command.
 - Treat `snapshot` refs such as `@e1` / `e1` as short-lived. Refresh the snapshot after navigation, reload, major DOM updates, or failed ref actions.
@@ -24,18 +25,13 @@ browser-cli -> daemon HTTP:19223 -> Why Browser control API
 
 ## Maintenance Rules
 
-- If CLI source under `cli-tools/src` changes, rebuild and globally install before verification:
+- If CLI source under `cli-tools/src` changes, rebuild and refresh the user-local CLI before verification:
 
 ```bash
-cd /Users/wuheyi/Documents/code/browser-use-cli/cli-tools
-npm run build
-npm install -g /Users/wuheyi/Documents/code/browser-use-cli/cli-tools
-```
-
-- If global install hits an existing `browser-cli` shim, use npm's explicit overwrite path:
-
-```bash
-npm install -g --force /Users/wuheyi/Documents/code/browser-use-cli/cli-tools
+cd /Users/wuheyi/Documents/code/browser-use-cli
+npm --prefix cli-tools run build
+node -e "const { installBundledCli } = require('./agent-browser/src/main/skillInstaller'); console.log(JSON.stringify(installBundledCli({ app: { isPackaged: false } })));"
+~/.browser-use-cli/bin/browser-cli --version
 ```
 
 - If `plugins/chrome/*` changes, stop after code changes and tell the user to reinstall or reload the unpacked Chrome extension from:
@@ -57,12 +53,13 @@ Do not continue browser-level verification until the user confirms the extension
 `browser-cli agent start` 默认打开系统里已安装的 Why Browser（macOS: `/Applications/Why Browser.app` 或 `~/Applications/Why Browser.app`）。只有维护本仓库开发版时，才设置 `BROWSER_CLI_AGENT_BROWSER_DIR=/Users/wuheyi/Documents/code/browser-use-cli/agent-browser`。
 
 ```bash
-browser-cli agent start
-browser-cli agent status
-browser-cli navigate https://example.com
-browser-cli snapshot
-browser-cli click e1
-browser-cli sequence '[{"action":"click","ref":"e1"},{"action":"click","ref":"e2"}]'
+BROWSER_CLI="${HOME}/.browser-use-cli/bin/browser-cli"
+"$BROWSER_CLI" agent start
+"$BROWSER_CLI" agent status
+"$BROWSER_CLI" navigate https://example.com
+"$BROWSER_CLI" snapshot
+"$BROWSER_CLI" click e1
+"$BROWSER_CLI" sequence '[{"action":"click","ref":"e1"},{"action":"click","ref":"e2"}]'
 ```
 
 ## Common Commands

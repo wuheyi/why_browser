@@ -7,6 +7,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
     "smoke": "node scripts/smoke.js",
     "build:icons": "node scripts/build-icons.js",
     "pack": "node scripts/package.js --dir",
@@ -33,6 +34,32 @@
       {
         "from": "../browser-cli",
         "to": "skills/browser-cli",
+        "filter": [
+          "**/*",
+          "!**/.DS_Store"
+        ]
+      },
+      {
+        "from": "../cli-tools",
+        "to": "cli-tools",
+        "filter": [
+          "bin/**",
+          "dist/**",
+          "package.json",
+          "!**/.DS_Store"
+        ]
+      },
+      {
+        "from": "../cli-tools/node_modules/commander",
+        "to": "cli-tools/node_modules/commander",
+        "filter": [
+          "**/*",
+          "!**/.DS_Store"
+        ]
+      },
+      {
+        "from": "../cli-tools/node_modules/ws",
+        "to": "cli-tools/node_modules/ws",
         "filter": [
           "**/*",
           "!**/.DS_Store"

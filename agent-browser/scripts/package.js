@@ -2,6 +2,9 @@ const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 
 const appRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(appRoot, '..');
+const cliRoot = path.join(repoRoot, 'cli-tools');
+const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const builderBin = path.join(
   appRoot,
   'node_modules',
@@ -39,6 +42,8 @@ if (!finalArgs.includes('--publish')) {
 if (process.platform === 'darwin' && finalArgs.some((arg) => arg === '--mac' || arg.startsWith('--mac='))) {
   run(process.execPath, [path.join(appRoot, 'scripts', 'build-icons.js')]);
 }
+
+run(npmBin, ['run', 'build'], { cwd: cliRoot });
 
 run(builderBin, finalArgs, {
   env: {
