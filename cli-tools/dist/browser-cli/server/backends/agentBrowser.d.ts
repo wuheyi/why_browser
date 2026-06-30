@@ -1,11 +1,24 @@
 import type { AgentBrowserBackendOptions, BrowserBackend, BrowserBackendStatus } from './types.js';
 export declare const AGENT_BROWSER_PORT = 19224;
+interface AgentResponse {
+    success: boolean;
+    data?: unknown;
+    error?: string;
+    statusCode?: number;
+}
 interface ResolveAgentBrowserLaunchTargetOptions {
     agentBrowserDir?: string;
     agentBrowserApp?: string;
     installedAppPaths?: string[];
     devDir?: string;
     platform?: NodeJS.Platform;
+}
+interface ResolveAgentControlTokenOptions {
+    explicitToken?: string;
+    profile?: string;
+    controlPort?: number;
+    ephemeral?: boolean;
+    rootDir?: string;
 }
 export type AgentBrowserLaunchTarget = {
     kind: 'installed-app';
@@ -16,6 +29,8 @@ export type AgentBrowserLaunchTarget = {
     appDir: string;
 };
 export declare function isCleanAgentBrowserExit(code: number | null, signal: NodeJS.Signals | null): boolean;
+export declare function resolveAgentControlToken(options?: ResolveAgentControlTokenOptions): string;
+export declare function isControlPortBlockedResponse(response: AgentResponse): boolean;
 export declare function resolveAgentBrowserLaunchTarget(options?: ResolveAgentBrowserLaunchTargetOptions): AgentBrowserLaunchTarget;
 export declare class AgentBrowserBackend implements BrowserBackend {
     readonly name: "agent-browser";
@@ -34,6 +49,10 @@ export declare class AgentBrowserBackend implements BrowserBackend {
     start(): Promise<void>;
     private request;
     private openLogFd;
+    private controlPortBlockedMessage;
+    private blockIfControlPortIsOccupied;
+    private waitForControlPortToClose;
+    private shutdownControlledBrowser;
     private launchBrowser;
     private markUserClosed;
     private waitForCleanUserExit;

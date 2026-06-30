@@ -11,6 +11,8 @@ import {
 } from '../dist/browser-cli/server/backends/index.js';
 import {
   isCleanAgentBrowserExit,
+  isControlPortBlockedResponse,
+  resolveAgentControlToken,
   resolveAgentBrowserLaunchTarget
 } from '../dist/browser-cli/server/backends/agentBrowser.js';
 
@@ -81,6 +83,63 @@ test('agent browser clean exit is treated as user close only', () => {
   assert.equal(isCleanAgentBrowserExit(0, null), true);
   assert.equal(isCleanAgentBrowserExit(1, null), false);
   assert.equal(isCleanAgentBrowserExit(null, 'SIGTERM'), false);
+});
+
+test('agent browser control token persists per profile and port', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-cli-token-'));
+  try {
+    const first = resolveAgentControlToken({
+      profile: 'agent-default',
+      controlPort: 19224,
+      rootDir: root
+    });
+    const second = resolveAgentControlToken({
+      profile: 'agent-default',
+      controlPort: 19224,
+      rootDir: root
+    });
+    const otherProfile = resolveAgentControlToken({
+      profile: 'other',
+      controlPort: 19224,
+      rootDir: root
+    });
+
+    assert.equal(first, second);
+    assert.notEqual(first, otherProfile);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('explicit agent browser control token wins over persisted token', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-cli-token-explicit-'));
+  try {
+    assert.equal(resolveAgentControlToken({
+      explicitToken: 'provided-token',
+      profile: 'agent-default',
+      controlPort: 19224,
+      rootDir: root
+    }), 'provided-token');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('agent browser occupied control port blocks another launch', () => {
+  assert.equal(isControlPortBlockedResponse({
+    success: false,
+    error: 'Invalid Why Browser control token',
+    statusCode: 401
+  }), true);
+  assert.equal(isControlPortBlockedResponse({
+    success: false,
+    error: 'Not found',
+    statusCode: 404
+  }), true);
+  assert.equal(isControlPortBlockedResponse({
+    success: false,
+    error: 'ECONNREFUSED'
+  }), false);
 });
 
 test('agent browser launch target prefers installed Why Browser app', () => withCleanBrowserEnv(() => {

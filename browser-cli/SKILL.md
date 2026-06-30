@@ -14,6 +14,7 @@ Use this skill for the local browser automation stack:
 ## Operating Rules
 
 - Use the bundled user CLI at `~/.browser-use-cli/bin/browser-cli` when it exists. In command examples below, `browser-cli` means that path first, with PATH `browser-cli` only as a fallback.
+- Never start multiple Why Browser instances. If Why Browser is already running, reuse it with the existing daemon/control port; if the daemon cannot control it, ask the user to quit that instance or stop the matching daemon before starting another.
 - Prefer structured browser data over screenshots. Use `snapshot`, `get-text`, `get-html`, or `flight query` unless the user explicitly asks for visual proof.
 - Keep command output machine-readable. `browser-cli` commands return one JSON object per command.
 - Treat `snapshot` refs such as `@e1` / `e1` as short-lived. Refresh the snapshot after navigation, reload, major DOM updates, or failed ref actions.
@@ -51,6 +52,7 @@ Do not continue browser-level verification until the user confirms the extension
 ## Quick Start
 
 `browser-cli agent start` 默认打开系统里已安装的 Why Browser（macOS: `/Applications/Why Browser.app` 或 `~/Applications/Why Browser.app`）。只有维护本仓库开发版时，才设置 `BROWSER_CLI_AGENT_BROWSER_DIR=/Users/wuheyi/Documents/code/browser-use-cli/agent-browser`。
+如果 Why Browser 已经启动，先用 `agent status` / `tabs` / `navigate` 复用当前实例；不要再执行会拉起第二个浏览器实例的启动流程。
 
 ```bash
 BROWSER_CLI="${HOME}/.browser-use-cli/bin/browser-cli"

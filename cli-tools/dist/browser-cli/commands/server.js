@@ -1,7 +1,6 @@
 /**
  * Server management commands
  */
-import crypto from 'crypto';
 import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -46,15 +45,21 @@ function daemonOptionsFromStartOptions(options) {
 }
 function daemonEnv(options) {
     const resolved = daemonOptionsFromStartOptions(options);
-    return {
+    const env = {
         ...process.env,
         BROWSER_CLI_BACKEND: resolved.backend,
         BROWSER_CLI_AGENT_CONTROL_PORT: String(resolved.agent.controlPort),
         BROWSER_CLI_AGENT_PROFILE: resolved.agent.profile,
         BROWSER_CLI_AGENT_URL: resolved.agent.initialUrl || '',
-        BROWSER_CLI_AGENT_EPHEMERAL: resolved.agent.ephemeral === true ? '1' : '0',
-        BROWSER_CLI_AGENT_CONTROL_TOKEN: resolved.agent.controlToken || crypto.randomBytes(18).toString('hex')
+        BROWSER_CLI_AGENT_EPHEMERAL: resolved.agent.ephemeral === true ? '1' : '0'
     };
+    if (resolved.agent.controlToken) {
+        env.BROWSER_CLI_AGENT_CONTROL_TOKEN = resolved.agent.controlToken;
+    }
+    else {
+        delete env.BROWSER_CLI_AGENT_CONTROL_TOKEN;
+    }
+    return env;
 }
 function validateAgentBrowserInstall(options) {
     const resolved = daemonOptionsFromStartOptions(options);

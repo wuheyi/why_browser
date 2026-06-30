@@ -1,5 +1,6 @@
 import http from 'http';
 import crypto from 'crypto';
+import net from 'net';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -11,6 +12,7 @@ export const AGENT_BROWSER_PORT = 19224;
 const USER_CLOSED_REASON = 'Why Browser was closed by user';
 const APP_BUNDLE_NAME = 'Why Browser.app';
 const APP_EXECUTABLE_NAME = 'Why Browser';
+const CONTROL_TOKEN_ERROR = 'Invalid Why Browser control token';
 
 interface AgentResponse {
   success: boolean;
@@ -25,6 +27,14 @@ interface ResolveAgentBrowserLaunchTargetOptions {
   installedAppPaths?: string[];
   devDir?: string;
   platform?: NodeJS.Platform;
+}
+
+interface ResolveAgentControlTokenOptions {
+  explicitToken?: string;
+  profile?: string;
+  controlPort?: number;
+  ephemeral?: boolean;
+  rootDir?: string;
 }
 
 export type AgentBrowserLaunchTarget =
@@ -44,6 +54,45 @@ export function isCleanAgentBrowserExit(code: number | null, signal: NodeJS.Sign
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function safeTokenFilePart(value: string): string {
+  return value.replace(/[^a-zA-Z0-9._-]/g, '-');
+}
+
+function agentBrowserRoot(): string {
+  return path.join(os.homedir(), '.browser-use-cli', 'agent-browser');
+}
+
+export function resolveAgentControlToken(options: ResolveAgentControlTokenOptions = {}): string {
+  const explicitToken = options.explicitToken?.trim();
+  if (explicitToken) return explicitToken;
+  if (options.ephemeral === true) return crypto.randomBytes(18).toString('hex');
+
+  const rootDir = options.rootDir || agentBrowserRoot();
+  const tokenDir = path.join(rootDir, 'control-tokens');
+  const profile = safeTokenFilePart(options.profile || 'agent-default');
+  const port = Number.isFinite(options.controlPort) && Number(options.controlPort) > 0
+    ? Number(options.controlPort)
+    : AGENT_BROWSER_PORT;
+  const tokenFile = path.join(tokenDir, `${profile}-${port}.token`);
+
+  try {
+    const existing = fs.readFileSync(tokenFile, 'utf8').trim();
+    if (existing) return existing;
+  } catch {
+    // Missing or unreadable token files are replaced below.
+  }
+
+  const token = crypto.randomBytes(18).toString('hex');
+  fs.mkdirSync(tokenDir, { recursive: true });
+  fs.writeFileSync(tokenFile, `${token}\n`, { mode: 0o600 });
+  try {
+    fs.chmodSync(tokenFile, 0o600);
+  } catch {
+    // Best effort: the token still lives under the user's home directory.
+  }
+  return token;
 }
 
 function requestJson(
@@ -90,6 +139,53 @@ function requestJson(
     });
     if (postData) req.write(postData);
     req.end();
+  });
+}
+
+function isControlTokenMismatch(response: AgentResponse): boolean {
+  return response.statusCode === 401
+    && typeof response.error === 'string'
+    && response.error.includes(CONTROL_TOKEN_ERROR);
+}
+
+export function isControlPortBlockedResponse(response: AgentResponse): boolean {
+  return !response.success && typeof response.statusCode === 'number';
+}
+
+function isConnectionRefused(response: AgentResponse): boolean {
+  return response.error === 'ECONNREFUSED';
+}
+
+function isTransientConnectionError(response: AgentResponse): boolean {
+  return ['ECONNREFUSED', 'ECONNRESET', 'socket hang up'].includes(String(response.error));
+}
+
+function isProcessAlive(child: ChildProcess | null): boolean {
+  if (!child || !child.pid || child.killed) return false;
+  if (child.exitCode !== null || child.signalCode !== null) return false;
+  try {
+    process.kill(child.pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isControlPortOpen(port: number, timeout = 350): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = new net.Socket();
+    let settled = false;
+    const finish = (open: boolean) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(open);
+    };
+    socket.setTimeout(timeout);
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', () => finish(false));
+    socket.connect(port, '127.0.0.1');
   });
 }
 
@@ -168,10 +264,6 @@ export function resolveAgentBrowserLaunchTarget(
   throw new Error(`Why Browser app not found. Install it to ${expectedApps}, or set BROWSER_CLI_AGENT_BROWSER_DIR for a development checkout. ${error}`);
 }
 
-function agentBrowserRoot(): string {
-  return path.join(os.homedir(), '.browser-use-cli', 'agent-browser');
-}
-
 function agentBrowserLogFile(): string {
   return path.join(agentBrowserRoot(), 'logs', 'agent-browser.log');
 }
@@ -192,13 +284,21 @@ export class AgentBrowserBackend implements BrowserBackend {
 
   constructor(options: AgentBrowserBackendOptions) {
     this.options = options;
-    this.controlToken = options.controlToken || process.env.BROWSER_CLI_AGENT_CONTROL_TOKEN || crypto.randomBytes(18).toString('hex');
+    this.controlToken = resolveAgentControlToken({
+      explicitToken: options.controlToken || process.env.BROWSER_CLI_AGENT_CONTROL_TOKEN,
+      profile: options.profile,
+      controlPort: options.controlPort,
+      ephemeral: options.ephemeral
+    });
   }
 
   async start(): Promise<void> {
     const existing = await this.request('/status', 'GET', undefined, 1200);
     if (existing.success) {
       this.startHeartbeat();
+      return;
+    }
+    if (await this.blockIfControlPortIsOccupied(existing)) {
       return;
     }
     await this.launchBrowser('initial');
@@ -219,10 +319,61 @@ export class AgentBrowserBackend implements BrowserBackend {
     return this.logFd;
   }
 
+  private controlPortBlockedMessage(response?: AgentResponse): string {
+    if (response && isControlTokenMismatch(response)) {
+      return `Why Browser is already running on 127.0.0.1:${this.options.controlPort}, but this daemon does not have its control token. Reuse the existing daemon/token, or quit that Why Browser instance before starting another one.`;
+    }
+    return `Control port 127.0.0.1:${this.options.controlPort} is already in use. Refusing to start another Why Browser instance.`;
+  }
+
+  private async blockIfControlPortIsOccupied(response?: AgentResponse): Promise<boolean> {
+    if (response?.success) return false;
+    if (response && isConnectionRefused(response)) return false;
+    const occupied = response && isControlPortBlockedResponse(response)
+      ? true
+      : await isControlPortOpen(this.options.controlPort);
+    if (!occupied) return false;
+    this.userClosed = false;
+    this.lastCrashReason = this.controlPortBlockedMessage(response);
+    return true;
+  }
+
+  private async waitForControlPortToClose(timeoutMs = 4000): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (!await isControlPortOpen(this.options.controlPort, 200)) return true;
+      await sleep(200);
+    }
+    return !await isControlPortOpen(this.options.controlPort, 200);
+  }
+
+  private async shutdownControlledBrowser(): Promise<boolean> {
+    await this.request('/shutdown', 'POST', {}, 1500).catch(() => ({ success: false }));
+    return this.waitForControlPortToClose();
+  }
+
   private async launchBrowser(reason: 'initial' | 'heartbeat' | 'command' | 'restart'): Promise<void> {
     if (this.launching) return this.launching;
 
     this.launching = (async () => {
+      const existing = await this.request('/status', 'GET', undefined, 1200);
+      if (existing.success) {
+        if (reason !== 'restart') {
+          this.lastHeartbeatAt = new Date().toISOString();
+          this.lastCrashReason = null;
+          return;
+        }
+        if (!await this.shutdownControlledBrowser()) {
+          await this.blockIfControlPortIsOccupied();
+          return;
+        }
+      } else if (await this.blockIfControlPortIsOccupied(existing)) {
+        return;
+      } else if (reason !== 'restart' && isProcessAlive(this.child)) {
+        this.lastCrashReason = 'Why Browser process is running, but the control API is not reachable yet.';
+        return;
+      }
+
       const launchTarget = resolveAgentBrowserLaunchTarget({
         agentBrowserDir: this.options.agentBrowserDir,
         agentBrowserApp: this.options.agentBrowserApp
@@ -276,6 +427,9 @@ export class AgentBrowserBackend implements BrowserBackend {
         if (status.success) {
           this.lastHeartbeatAt = new Date().toISOString();
           this.lastCrashReason = null;
+          return;
+        }
+        if (await this.blockIfControlPortIsOccupied(status)) {
           return;
         }
         await sleep(300);
@@ -348,7 +502,12 @@ export class AgentBrowserBackend implements BrowserBackend {
       return;
     }
 
+    if (await this.blockIfControlPortIsOccupied(response)) return;
     if (await this.waitForCleanUserExit()) return;
+    if (isProcessAlive(this.child)) {
+      this.lastCrashReason = response.error || 'Why Browser process is running, but heartbeat failed';
+      return;
+    }
 
     this.lastCrashReason = response.error || 'Why Browser heartbeat failed';
     await this.launchBrowser('heartbeat');
@@ -381,6 +540,10 @@ export class AgentBrowserBackend implements BrowserBackend {
   async execute(action: string, params: Record<string, unknown>, timeout: number): Promise<unknown> {
     if (action === 'agentRestart') {
       await this.launchBrowser('restart');
+      if (this.lastCrashReason?.includes('Refusing to start another Why Browser instance')
+        || this.lastCrashReason?.includes('does not have its control token')) {
+        return { success: false, error: this.lastCrashReason, restartCount: this.restartCount };
+      }
       return { success: true, restarted: true, restartCount: this.restartCount };
     }
 
@@ -389,9 +552,21 @@ export class AgentBrowserBackend implements BrowserBackend {
     }
 
     let response = await this.request('/command', 'POST', { action, params }, timeout);
-    if (!response.success && ['ECONNREFUSED', 'ECONNRESET', 'socket hang up'].includes(String(response.error))) {
+    if (await this.blockIfControlPortIsOccupied(response)) {
+      return { success: false, error: this.lastCrashReason || 'Why Browser is already running but is not controllable by this daemon' };
+    }
+    if (!response.success && isTransientConnectionError(response)) {
+      if (isProcessAlive(this.child) && !await this.waitForCleanUserExit()) {
+        return {
+          success: false,
+          error: response.error || 'Why Browser process is running, but the control API is not reachable yet'
+        };
+      }
       await this.launchBrowser('command');
       response = await this.request('/command', 'POST', { action, params }, timeout);
+    }
+    if (await this.blockIfControlPortIsOccupied(response)) {
+      return { success: false, error: this.lastCrashReason || 'Why Browser is already running but is not controllable by this daemon' };
     }
     if (response.success) return response.data;
     return {
@@ -419,7 +594,7 @@ export class AgentBrowserBackend implements BrowserBackend {
         lastCrashReason: this.lastCrashReason,
         note: this.userClosed
           ? 'Why Browser is closed. Run a browser command or browser-cli agent restart to reopen it.'
-          : response.error || 'Agent browser is not reachable'
+          : this.lastCrashReason || response.error || 'Agent browser is not reachable'
       };
     }
 
